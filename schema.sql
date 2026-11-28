@@ -127,15 +127,30 @@ CREATE TABLE IF NOT EXISTS contactos_leads (
                      'spam'
                    ) NOT NULL DEFAULT 'nuevo'             COMMENT 'Estado en pipeline: nuevo, en_seguimiento, cotizado, ganado, perdido, spam',
 
+  -- H2 (migrations/2026-11-28_h2_crm_leads.sql): responsable y proxima accion
+  responsable_id       INT UNSIGNED   NULL DEFAULT NULL      COMMENT 'Usuario del panel a cargo del lead (FK a usuarios.id)',
+  proxima_accion       VARCHAR(200)   NULL DEFAULT NULL      COMMENT 'Siguiente paso acordado con el lead -- ej: llamar para agendar visita',
+  proxima_accion_fecha DATE           NULL DEFAULT NULL      COMMENT 'Fecha limite de la proxima accion (vencida si es anterior a hoy)',
+
   fecha_registro   DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Timestamp de creacion automatico al recibir el lead',
 
   -- Clave primaria
   PRIMARY KEY (id),
 
   -- Clave foranea: si se elimina el servicio, el lead queda con NULL (preserva historial)
+  KEY idx_leads_responsable (responsable_id),
+  KEY idx_leads_proxima_accion_fecha (proxima_accion_fecha),
+
   CONSTRAINT fk_leads_servicio
     FOREIGN KEY (servicio_interes)
     REFERENCES servicios (id)
+    ON DELETE SET NULL
+    ON UPDATE CASCADE,
+
+  -- Si se elimina el usuario, el lead queda sin responsable
+  CONSTRAINT fk_leads_responsable
+    FOREIGN KEY (responsable_id)
+    REFERENCES usuarios (id)
     ON DELETE SET NULL
     ON UPDATE CASCADE
 
@@ -183,12 +198,11 @@ CREATE TABLE IF NOT EXISTS cotizaciones (
   -- El codigo de cotizacion debe ser globalmente unico para referencias externas
   UNIQUE KEY uq_cotizaciones_codigo (codigo_cotizacion),
 
-  -- Clave foranea: si se elimina un lead, sus cotizaciones se eliminan en cascada.
-  -- Cambia a ON DELETE RESTRICT si prefieres preservar el historial de cotizaciones.
+  -- Clave foranea: un lead con cotizaciones no se puede borrar (RESTRICT desde H2).
   CONSTRAINT fk_cotizaciones_lead
     FOREIGN KEY (lead_id)
     REFERENCES contactos_leads (id)
-    ON DELETE CASCADE
+    ON DELETE RESTRICT
     ON UPDATE CASCADE
 
 ) ENGINE=InnoDB
@@ -223,6 +237,61 @@ CREATE TABLE IF NOT EXISTS contenidos (
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
   COMMENT='Contenido editable del sitio publico, una fila por seccion';
+
+
+-- =============================================================================
+-- TABLAS: leads_notas y leads_historial  (H2 — migrations/2026-11-28_h2_crm_leads.sql)
+-- =============================================================================
+-- Notas de seguimiento y registro automatico de cambios de cada lead.
+-- Se borran con el lead; si se elimina el usuario autor, se conservan sin autor.
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS leads_notas (
+  id          INT UNSIGNED  NOT NULL AUTO_INCREMENT COMMENT 'Identificador unico de la nota',
+  lead_id     INT UNSIGNED  NOT NULL                COMMENT 'Lead al que pertenece la nota (FK a contactos_leads.id)',
+  usuario_id  INT UNSIGNED  NULL DEFAULT NULL       COMMENT 'Autor de la nota (FK a usuarios.id); NULL si el usuario ya no existe',
+  texto       TEXT          NOT NULL                COMMENT 'Contenido de la nota, texto plano',
+  creado_en   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Fecha y hora de la nota',
+
+  PRIMARY KEY (id),
+  KEY idx_leads_notas_lead (lead_id, creado_en),
+
+  CONSTRAINT fk_leads_notas_lead
+    FOREIGN KEY (lead_id) REFERENCES contactos_leads (id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+
+  CONSTRAINT fk_leads_notas_usuario
+    FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+    ON DELETE SET NULL ON UPDATE CASCADE
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci
+  COMMENT='Notas de seguimiento de cada lead';
+
+CREATE TABLE IF NOT EXISTS leads_historial (
+  id              INT UNSIGNED  NOT NULL AUTO_INCREMENT COMMENT 'Identificador unico del cambio',
+  lead_id         INT UNSIGNED  NOT NULL                COMMENT 'Lead modificado (FK a contactos_leads.id)',
+  usuario_id      INT UNSIGNED  NULL DEFAULT NULL       COMMENT 'Quien hizo el cambio (FK a usuarios.id); NULL si el usuario ya no existe',
+  campo           VARCHAR(30)   NOT NULL                COMMENT 'Que cambio: estado, responsable o proxima_accion',
+  valor_anterior  VARCHAR(255)  NULL DEFAULT NULL       COMMENT 'Valor legible antes del cambio (NULL = vacio)',
+  valor_nuevo     VARCHAR(255)  NULL DEFAULT NULL       COMMENT 'Valor legible despues del cambio (NULL = vacio)',
+  creado_en       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Fecha y hora del cambio',
+
+  PRIMARY KEY (id),
+  KEY idx_leads_historial_lead (lead_id, creado_en),
+
+  CONSTRAINT fk_leads_historial_lead
+    FOREIGN KEY (lead_id) REFERENCES contactos_leads (id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+
+  CONSTRAINT fk_leads_historial_usuario
+    FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+    ON DELETE SET NULL ON UPDATE CASCADE
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci
+  COMMENT='Historial automatico de cambios de cada lead';
 
 
 -- =============================================================================

@@ -37,30 +37,68 @@ export type LeadEstado =
   | 'spam';
 
 // ── Lead: registro almacenado (lectura administrativa) ───────────────────────
-// Representa una fila de contactos_leads tal como la devuelve
-// GET /api/admin/contactos.php — distinto a ContactoPayload (escritura)
+// Fila de contactos_leads tal como la devuelve /api/admin/contactos.php
+// (con el título del servicio y el nombre del responsable) — distinto a ContactoPayload (escritura)
 export interface Lead {
-  id: number;                       // INT UNSIGNED NOT NULL AUTO_INCREMENT
-  nombre: string;                   // VARCHAR(120) NOT NULL
-  empresa: string | null;           // VARCHAR(180) DEFAULT NULL
-  email: string;                    // VARCHAR(180) NOT NULL
-  telefono: string | null;          // VARCHAR(30) DEFAULT NULL
-  servicio_interes: number | null;  // INT UNSIGNED DEFAULT NULL (FK)
-  servicio_titulo: string | null;   // título del servicio (LEFT JOIN); null si no hay servicio
-  mensaje: string | null;           // TEXT DEFAULT NULL
-  estado: LeadEstado;               // ENUM NOT NULL DEFAULT 'nuevo'
-  fecha_registro: string;           // DATETIME → 'YYYY-MM-DD HH:MM:SS'
+  id: number;                          // INT UNSIGNED NOT NULL AUTO_INCREMENT
+  nombre: string;                      // VARCHAR(120) NOT NULL
+  empresa: string | null;              // VARCHAR(180) DEFAULT NULL
+  email: string;                       // VARCHAR(180) NOT NULL
+  telefono: string | null;             // VARCHAR(30) DEFAULT NULL
+  servicio_interes: number | null;     // INT UNSIGNED DEFAULT NULL (FK)
+  servicio_titulo: string | null;      // título del servicio (LEFT JOIN); null si no hay servicio
+  mensaje: string | null;              // TEXT DEFAULT NULL
+  estado: LeadEstado;                  // ENUM NOT NULL DEFAULT 'nuevo'
+  responsable_id: number | null;       // INT UNSIGNED NULL (FK a usuarios, SET NULL)
+  responsable_nombre: string | null;   // nombre del responsable (LEFT JOIN)
+  proxima_accion: string | null;       // VARCHAR(200) NULL
+  proxima_accion_fecha: string | null; // DATE NULL → 'YYYY-MM-DD'
+  fecha_registro: string;              // DATETIME → 'YYYY-MM-DD HH:MM:SS'
+}
+
+/** Filtros del GET /api/admin/contactos.php. Vacío o ausente = sin filtrar. */
+export interface LeadsFiltros {
+  estado?: LeadEstado;
+  /** id del usuario o "sin" (sin responsable) */
+  responsable?: number | "sin";
+  /** Busca en nombre, empresa, correo y teléfono (máx. 100 caracteres) */
+  q?: string;
+  /** Desde 1 */
+  pagina?: number;
+  por_pagina?: 10 | 25 | 50 | 100;
 }
 
 // ── Respuesta del GET /api/admin/contactos.php ───────────────────────────────
-export interface LeadsListResponse {
-  success: boolean;
-  message: string;
-  data?: {
-    leads: Lead[];
-    total: number;   // número de registros devueltos (= leads.length en v1)
-  };
+export interface LeadsListData {
+  leads: Lead[];
+  /** Leads que cumplen los filtros (no solo los de esta página) */
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+  /** Fecha de hoy en Bogotá (YYYY-MM-DD), para comparar próximas acciones */
+  hoy: string;
+  /** Conteo por estado de toda la base, sin filtros */
+  por_estado: Record<LeadEstado, number>;
 }
+
+export type LeadsListResponse = ApiResponse<LeadsListData>;
+
+/** PATCH /api/admin/contactos.php?id= (por ahora solo estado) */
+export interface LeadPatch {
+  estado: LeadEstado;
+}
+
+export type LeadResponse = ApiResponse<{ lead: Lead }>;
+
+/** GET /api/admin/usuarios.php — para elegir responsable (sin correo ni hash) */
+export interface UsuarioResumen {
+  id: number;
+  nombre: string;
+  rol: UserRol;
+}
+
+export type UsuariosResponse = ApiResponse<{ usuarios: UsuarioResumen[] }>;
 
 // ── Tipos de Autenticación y Sesiones Administrativas ────────────────────────
 // Reflejan exactamente los contratos devueltos por:

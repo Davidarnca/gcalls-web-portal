@@ -20,8 +20,9 @@ para la etapa Automation 2.0 y no se tocan en este ciclo.
 - **Base de datos:** MySQL `gcalls_db`, utf8mb4_unicode_ci. DDL completo en `schema.sql`;
   cambios posteriores en `migrations/` (idempotentes, sin DROP).
   Tablas: `usuarios` (sin columna `activo`), `servicios` (slug, contenido_json, activo),
-  `contactos_leads`, `cotizaciones` (sin uso aún; FK a leads con `ON DELETE CASCADE`, pendiente de
-  cambiar a RESTRICT antes de H2/H3), `contenidos` (CMS, una fila por sección).
+  `contactos_leads` (+ `responsable_id`, `proxima_accion`, `proxima_accion_fecha` desde H2), `leads_notas`,
+  `leads_historial`, `cotizaciones` (sin uso aún; FK a leads `ON DELETE RESTRICT` desde la migración H2),
+  `contenidos` (CMS, una fila por sección).
   En `servicios`: `color_accent` guarda la **clave del tema** (no un HEX), `icono` un nombre de la lista
   permitida y `contenido_json` `{ descripcion, tarjetas: [{ titulo, icono, items[] }] }`.
 - **Producción:** Colombia Hosting (cPanel), dominio `gcallssas.com`, plan COLHOST2 activo (renueva en ~10 meses, 23/11).
@@ -67,7 +68,9 @@ src/
   lib/iconos.ts                # Íconos permitidos (= SERVICIOS_ICONOS en PHP)
   lib/medios.ts                # urlMedio(): URL pública de una imagen subida (vacío = imagen por defecto)
   lib/api/admin-medios.ts      # subirImagen(): reduce en el navegador y sube a /api/admin/medios.php
-  lib/api/admin-servicios.ts   # Cliente de /api/admin/servicios.php
+  lib/api/admin-servicios.ts   # Cliente de /api/admin/servicios.php (y ErrorApi)
+  lib/api/admin-contactos.ts   # Cliente del CRM: listarLeads(filtros), actualizarLead(), listarUsuarios()
+  lib/leads.ts                 # Estados del lead (= LEADS_ESTADOS en PHP), etiquetas, colores, formato de fechas
   lib/api/*.mock.ts            # Mocks DEV (import dinámico)
   contexts/AuthContext.tsx     # Sesión real contra /api/auth/*; usuario y csrfToken en memoria
   components/admin/            # AdminLayout, AdminSidebar, AdminNavbar, ProtectedRoute, ContenidosTabs, SelectorIcono, CampoImagen,
@@ -84,6 +87,7 @@ public/api/
   config/cors.php              # Lista blanca de orígenes + X-CSRF-Token
   config/contenidos.php        # CMS: esquema de secciones (global, inicio, identidad, equipo, quienes_somos, decalogo, mercados, que_gestionamos), validar_contenido()
   config/servicios.php         # Íconos y temas permitidos, validar_servicio_patch(), servicio_desde_fila()
+  config/leads.php             # CRM: estados, filtros del listado, lead_desde_fila(), leads_validar_patch(), leads_hoy()
   config/medios.php            # Usos de imagen, validación, regeneración con GD, medio_ruta(), medio_enviar()
   auth/{login,logout,me}.php
   contactos.php                # POST público del formulario
@@ -91,7 +95,8 @@ public/api/
   servicios.php                # GET público: servicios activos
   medio.php                    # GET público ?f=<nombre>: entrega una imagen subida (caché 1 año)
   marca.php                    # GET ?tipo=favicon|compartir: imagen de Identidad o la de public/ (index.html)
-  admin/contactos.php          # GET leads con servicio_titulo (admin, editor), LIMIT 200
+  admin/contactos.php          # GET listado con filtros y paginación (admin, editor, viewer) / PATCH ?id= estado con CSRF (admin, editor)
+  admin/usuarios.php           # GET id, nombre y rol de los usuarios (para elegir responsable); nunca correo ni hash
   admin/contenidos.php         # GET (admin, editor, viewer) / PUT con CSRF (admin, editor) ?seccion=
   admin/servicios.php          # GET todos / PATCH ?id= parcial con CSRF (activo, titulo, icono, tema, contenido)
   admin/medios.php             # POST multipart (archivo, uso) con CSRF (admin, editor) → nombre de la imagen
@@ -141,6 +146,13 @@ encabezado ni elementos, el bloque completo (Experiencia / Metodología) se ocul
 (`COLUMNAS_PASOS`, 4 por defecto = diseño original). Ambos editores usan `useEditorContenido` y `PiezasEditor`.
 Se añadieron 6 íconos (Droplets, Pickaxe, Plane, Shield, Waves, Zap; 41 en total, idénticos en PHP y TS).
 
+**CRM de leads (H2):** listado en `/admin/contactos` con búsqueda (nombre, empresa, correo, teléfono; `%` y `_` literales),
+filtros de estado y responsable (`sin` = sin asignar) y paginación de 25; los filtros viven en la URL. El estado se cambia
+por fila (admin, editor; viewer solo consulta) y **cada cambio se registra en `leads_historial`** (autor, antes, después)
+dentro de una transacción; guardar el mismo estado no crea fila. "Hoy" para próximas acciones = fecha de Bogotá que
+entrega la API (`hoy`), no la del navegador ni la del servidor MySQL. Notas, responsable, próxima acción, historial
+visible y borrado (solo admin; RESTRICT si hay cotizaciones) llegan en los PR B y C.
+
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
 "Guardar" se pierde cuando aparece un error al salir del campo.
@@ -177,7 +189,9 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
   almacenar: el escape se hace al renderizar (React ya escapa).
 - **SQL:** solo prepared statements. Castear enteros (`(int)`), nulos como `null`. Upserts portables
   (MySQL y MariaDB): `ON DUPLICATE KEY UPDATE col = :param_repetido`, sin `VALUES()` ni alias.
-- **Migraciones:** `CREATE TABLE IF NOT EXISTS`, sin DROP, `COMMENT` en ASCII (sin tildes).
+- **Migraciones:** `CREATE TABLE IF NOT EXISTS`, sin DROP de tablas, columnas ni datos, `COMMENT` en ASCII (sin tildes).
+  Columnas, índices y FK nuevas: revisar `information_schema` con `DATABASE()` y ejecutar con `PREPARE` (MySQL 8 no tiene
+  `ADD COLUMN IF NOT EXISTS`). Cambiar una FK exige `DROP FOREIGN KEY` + recrearla, solo si aún tiene la regla vieja.
 - **Tipos:** contrato nuevo → `src/types/api.ts`, reflejando exactamente el esquema SQL.
 - **UI admin:** páginas dentro del `<Outlet />` de `AdminLayout`; siempre estados loading/empty/error/null;
   ante 401, avisar y llamar `checkSession()` (ProtectedRoute redirige al login).
@@ -223,13 +237,14 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 |---|---|---|
 | H0 Línea base | Auth real, CSRF, sesiones, CORS, codificación, retiro de legado (PR #1, `47bb001`, 22/11) | ✅ Cerrado |
 | H1a CMS esencial | PR #2 contenidos globales (contacto, horario, redes, WhatsApp) · PR #3 servicios (plantilla única, edición, publicar/ocultar, selector en formulario) · PR #4 Inicio (banner y tarjetas) · PR #6 imágenes (identidad, banner, servicios) | ✅ Cerrado (#2–#6 fusionados, 22–23/11) |
-| H1b CMS resto | PR #7 Nuestro Equipo (fusionado) · Quiénes Somos + Decálogo (fusionado) · Mercados + Qué Gestionamos (en revisión) | En curso |
-| H2 CRM de leads | CRUD, estados, responsables, notas, próximas acciones, historial, borrado solo admin | Pendiente |
+| H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
+| H2 CRM de leads | PR A: migración, listado con filtros y paginación, cambio de estado (en revisión) · PR B: detalle, responsable, notas, próxima acción y aviso de vencidas · PR C: historial visible y borrado solo admin | En curso |
 | H3 Cotizaciones/PDF | Cotizaciones ligadas a leads, conceptos, cálculos, estados, PDF corporativo | Pendiente |
 | H4 Calidad y producción | ~~PHP 8.3 en el hosting~~ (hecho 23/11) · BD y `.env` en el hosting, SMTP PHP, rate limiting, antispam, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | Pendiente |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
+Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; pendiente de ejecutar en la BD local.
 Producción (verificado 23/11, PHP 8.3): sin BD ni `.env` aún; la API responde 503 controlado ("No se pudo conectar
 con la base de datos"); `marca.php` entrega favicon e imagen al compartir por defecto.
 
@@ -239,8 +254,8 @@ Pendientes menores detectados:
 - Barra lateral del panel oculta en móvil (`hidden md:flex`): sin navegación en pantallas pequeñas.
 - Etiqueta "PRÓXIMAMENTE" desbordada en la barra lateral; Dashboard con un segundo botón "Cerrar sesión".
 - Footer: formulario de newsletter sin funcionalidad.
-- Pendiente de confirmar con el cliente (se corrige desde el panel): afirmaciones de Mercados (Alcance Nacional / Proyección Internacional), metodología de 5 pasos (Quiénes Somos) vs 4 (Qué Gestionamos) y el décimo principio del Decálogo.
 - Inicio: la sección "Nuestros Aliados" (empresas, cifras y testimonios) se retiró por no ser real (PR #4).
   Volverá como sección editable cuando el cliente entregue datos reales y autorización de uso de logos y testimonios.
 - Imágenes subidas que dejan de usarse no se borran (falta limpieza; sin impacto práctico por ahora).
-- Leads: paginación/filtros (M-03), consulta redundante de `fecha_registro` tras INSERT (M-01).
+- Leads: consulta redundante de `fecha_registro` tras INSERT (M-01). (Paginación y filtros, M-03: resueltos en H2 PR A.)
+- Aviso de próxima acción vencida solo visual en el panel (decisión 28/11); el correo llega con SMTP en H4.
