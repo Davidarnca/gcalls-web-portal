@@ -12,9 +12,9 @@
  * Se activa con VITE_USE_MOCK_LEADS="true" desde src/lib/api/admin-contactos.ts.
  */
 
-import type { Lead, LeadEstado, LeadPatch, LeadsFiltros, LeadsListData, UsuarioResumen } from "@/types/api";
+import type { Lead, LeadEstado, LeadFichaData, LeadNota, LeadPatch, LeadsFiltros, LeadsListData, UsuarioResumen } from "@/types/api";
 import { ErrorApi } from "@/lib/api/admin-servicios";
-import { ESTADOS_LEAD } from "@/lib/leads";
+import { ESTADOS_LEAD, situacionAccion } from "@/lib/leads";
 
 // ── Datos de prueba ────────────────────────────────────────────────────────────
 // Cubre todos los casos que la tabla de leads debe representar:
@@ -127,18 +127,26 @@ const MOCK_USUARIOS: UsuarioResumen[] = [
   { id: 2, nombre: "Editora de prueba", rol: "editor" },
 ];
 
+const hoyMock = () => new Date().toISOString().slice(0, 10);
+const MOCK_NOTAS: Record<number, LeadNota[]> = {};
+
 const espera = () => new Promise((resolve) => setTimeout(resolve, 400));
 
 /** Simula GET /api/admin/contactos.php con los mismos filtros y paginación que el PHP */
 export const mockListarLeads = async (filtros: LeadsFiltros): Promise<LeadsListData> => {
   await espera();
   const q = filtros.q?.trim().toLowerCase() ?? "";
+  const hoy = hoyMock();
   const filtrados = MOCK_LEADS.filter(
     (l) =>
       (!filtros.estado || l.estado === filtros.estado) &&
       (filtros.responsable === undefined ||
         (filtros.responsable === "sin" ? l.responsable_id === null : l.responsable_id === filtros.responsable)) &&
-      (!q || [l.nombre, l.empresa, l.email, l.telefono].some((v) => v?.toLowerCase().includes(q)))
+      (!q || [l.nombre, l.empresa, l.email, l.telefono].some((v) => v?.toLowerCase().includes(q))) &&
+      (!filtros.accion ||
+        (filtros.accion === "pendiente"
+          ? ["vencida", "hoy", "programada"].includes(situacionAccion(l, hoy) ?? "") && l.estado !== "ganado" && l.estado !== "perdido" && l.estado !== "spam"
+          : situacionAccion(l, hoy) === filtros.accion))
   );
   const porPagina = filtros.por_pagina ?? 25;
   const pagina = filtros.pagina ?? 1;
@@ -150,8 +158,12 @@ export const mockListarLeads = async (filtros: LeadsFiltros): Promise<LeadsListD
     pagina,
     por_pagina: porPagina,
     paginas: Math.max(1, Math.ceil(filtrados.length / porPagina)),
-    hoy: new Date().toISOString().slice(0, 10),
+    hoy,
     por_estado: porEstado,
+    acciones: {
+      vencidas: MOCK_LEADS.filter((l) => situacionAccion(l, hoy) === "vencida").length,
+      hoy: MOCK_LEADS.filter((l) => situacionAccion(l, hoy) === "hoy").length,
+    },
   };
 };
 
@@ -160,7 +172,15 @@ export const mockActualizarLead = async (id: number, cambios: LeadPatch): Promis
   await espera();
   const lead = MOCK_LEADS.find((l) => l.id === id);
   if (!lead) throw new ErrorApi("Lead no encontrado.", 404);
-  lead.estado = cambios.estado;
+  if (cambios.estado) lead.estado = cambios.estado;
+  if (cambios.responsable_id !== undefined) {
+    lead.responsable_id = cambios.responsable_id;
+    lead.responsable_nombre = MOCK_USUARIOS.find((u) => u.id === cambios.responsable_id)?.nombre ?? null;
+  }
+  if (cambios.proxima_accion !== undefined) {
+    lead.proxima_accion = cambios.proxima_accion || null;
+    lead.proxima_accion_fecha = cambios.proxima_accion_fecha || null;
+  }
   return { ...lead };
 };
 
@@ -168,4 +188,26 @@ export const mockActualizarLead = async (id: number, cambios: LeadPatch): Promis
 export const mockListarUsuarios = async (): Promise<UsuarioResumen[]> => {
   await espera();
   return MOCK_USUARIOS;
+};
+
+/** Simula GET /api/admin/contactos.php?id= */
+export const mockObtenerLead = async (id: number): Promise<LeadFichaData> => {
+  await espera();
+  const lead = MOCK_LEADS.find((l) => l.id === id);
+  if (!lead) throw new ErrorApi("Lead no encontrado.", 404);
+  return { lead: { ...lead }, notas: [...(MOCK_NOTAS[id] ?? [])], hoy: hoyMock() };
+};
+
+/** Simula POST /api/admin/contactos-notas.php?lead= */
+export const mockAgregarNota = async (leadId: number, texto: string): Promise<LeadNota> => {
+  await espera();
+  const nota: LeadNota = {
+    id: Date.now(),
+    texto: texto.trim(),
+    autor_id: 1,
+    autor: "Admin de prueba",
+    creado_en: new Date().toISOString().slice(0, 19).replace("T", " "),
+  };
+  MOCK_NOTAS[leadId] = [nota, ...(MOCK_NOTAS[leadId] ?? [])];
+  return nota;
 };

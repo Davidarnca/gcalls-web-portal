@@ -1,11 +1,21 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Lead, LeadEstado, LeadsFiltros } from "@/types/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { actualizarLead, listarLeads, listarUsuarios } from "@/lib/api/admin-contactos";
 import { ErrorApi } from "@/lib/api/admin-servicios";
-import { ESTADOS_LEAD, ESTILO_ESTADO, ETIQUETA_ESTADO, esEstadoLead, formatearFechaLead } from "@/lib/leads";
+import {
+  ESTADOS_LEAD,
+  ESTILO_ESTADO,
+  ETIQUETA_ESTADO,
+  ETIQUETA_FILTRO_ACCION,
+  FILTROS_ACCION,
+  esEstadoLead,
+  esFiltroAccion,
+  formatearFechaLead,
+  situacionAccion,
+} from "@/lib/leads";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +27,9 @@ import { toast } from "@/components/ui/sonner";
 import {
   AlertCircle,
   Building2,
+  BellRing,
   Calendar,
+  CalendarClock,
   ChevronLeft,
   ChevronRight,
   Inbox,
@@ -36,6 +48,7 @@ const SIN_RESPONSABLE = "sin";
 /** Filtros guardados en la URL: sobreviven a recargar la página y se pueden compartir */
 function leerFiltros(params: URLSearchParams): LeadsFiltros {
   const estado = params.get("estado");
+  const accion = params.get("accion");
   const responsable = params.get("responsable");
   const pagina = Number(params.get("pagina"));
   const idResponsable = Number(responsable);
@@ -47,18 +60,42 @@ function leerFiltros(params: URLSearchParams): LeadsFiltros {
         : Number.isInteger(idResponsable) && idResponsable > 0
           ? idResponsable
           : undefined,
+    accion: esFiltroAccion(accion) ? accion : undefined,
     q: (params.get("q") ?? "").slice(0, 100),
     pagina: Number.isInteger(pagina) && pagina > 1 ? pagina : 1,
   };
 }
+
+/** Fecha de la próxima acción bajo la fecha de recepción, con aviso si está vencida o es para hoy */
+const ProximaAccion: React.FC<{ lead: Lead; hoy: string }> = ({ lead, hoy }) => {
+  const situacion = situacionAccion(lead, hoy);
+  const color =
+    situacion === "vencida" ? "text-rose-700 font-medium" : situacion === "hoy" ? "text-amber-700 font-medium" : "text-slate-600";
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div className={`mt-1.5 flex flex-col gap-1 cursor-help ${color}`}>
+          <span className="flex items-center gap-1">
+            <CalendarClock className="h-3 w-3 flex-shrink-0" />
+            {formatearFechaLead(lead.proxima_accion_fecha)}
+          </span>
+          {situacion === "vencida" && <Badge className="w-fit bg-rose-600 hover:bg-rose-600 text-white text-[10px] px-1.5 py-0">Vencida</Badge>}
+          {situacion === "hoy" && <Badge className="w-fit bg-amber-500 hover:bg-amber-500 text-white text-[10px] px-1.5 py-0">Hoy</Badge>}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs text-sm">Próxima acción: {lead.proxima_accion}</TooltipContent>
+    </Tooltip>
+  );
+};
 
 const AdminContactos: React.FC = () => {
   const { user, csrfToken, checkSession } = useAuth();
   const puedeEditar = user?.rol === "admin" || user?.rol === "editor";
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const filtros = useMemo(() => leerFiltros(params), [params]);
-  const hayFiltros = Boolean(filtros.estado || filtros.responsable !== undefined || filtros.q);
+  const hayFiltros = Boolean(filtros.estado || filtros.responsable !== undefined || filtros.accion || filtros.q);
 
   // La búsqueda se escribe aquí y se aplica 400 ms después de dejar de teclear
   const [busqueda, setBusqueda] = useState(filtros.q ?? "");
@@ -177,61 +214,108 @@ const AdminContactos: React.FC = () => {
         </Button>
       </div>
 
-      {/* Filtros */}
-      <div className="bg-white rounded-lg border shadow-sm p-4 flex flex-col lg:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-          <Input
-            aria-label="Buscar contactos"
-            placeholder="Buscar por nombre, empresa, correo o teléfono"
-            value={busqueda}
-            maxLength={100}
-            onChange={(e) => setBusqueda(e.target.value)}
-            className="pl-9"
-          />
+      {/* Aviso de próximas acciones vencidas o para hoy (solo leads abiertos) */}
+      {datos && (datos.acciones.vencidas > 0 || datos.acciones.hoy > 0) && filtros.accion === undefined && (
+        <div role="status" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+          <p className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 flex-shrink-0" />
+            {[
+              datos.acciones.vencidas > 0 &&
+                `${datos.acciones.vencidas} ${datos.acciones.vencidas === 1 ? "acción vencida" : "acciones vencidas"}`,
+              datos.acciones.hoy > 0 && `${datos.acciones.hoy} para hoy`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <div className="flex gap-2">
+            {datos.acciones.vencidas > 0 && (
+              <Button size="sm" variant="outline" className="border-rose-300 bg-white" onClick={() => cambiar({ accion: "vencida" })}>
+                Ver vencidas
+              </Button>
+            )}
+            {datos.acciones.hoy > 0 && (
+              <Button size="sm" variant="outline" className="border-rose-300 bg-white" onClick={() => cambiar({ accion: "hoy" })}>
+                Ver las de hoy
+              </Button>
+            )}
+          </div>
         </div>
-        <Select value={filtros.estado ?? TODOS} onValueChange={(v) => cambiar({ estado: v === TODOS ? null : v })}>
-          <SelectTrigger aria-label="Filtrar por estado" className="lg:w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={TODOS}>Todos los estados</SelectItem>
-            {ESTADOS_LEAD.map((estado) => (
-              <SelectItem key={estado} value={estado}>
-                {ETIQUETA_ESTADO[estado]}
-                {datos ? ` (${datos.por_estado[estado]})` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={filtros.responsable === undefined ? TODOS : String(filtros.responsable)}
-          onValueChange={(v) => cambiar({ responsable: v === TODOS ? null : v })}
-        >
-          <SelectTrigger aria-label="Filtrar por responsable" className="lg:w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={TODOS}>Todos los responsables</SelectItem>
-            <SelectItem value={SIN_RESPONSABLE}>Sin asignar</SelectItem>
-            {/* Si el usuario filtrado ya no existe, se muestra igual para poder quitar el filtro */}
-            {typeof filtros.responsable === "number" &&
-              !usuarios.data?.some((u) => u.id === filtros.responsable) && (
-                <SelectItem value={String(filtros.responsable)}>Usuario #{filtros.responsable}</SelectItem>
-              )}
-            {usuarios.data?.map((u) => (
-              <SelectItem key={u.id} value={String(u.id)}>
-                {u.nombre}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {hayFiltros && (
-          <Button variant="ghost" onClick={limpiarFiltros} className="text-slate-600">
-            <X className="h-4 w-4 mr-1" />
-            Limpiar filtros
-          </Button>
-        )}
+      )}
+
+      {/* Filtros */}
+      <div className="bg-white rounded-lg border shadow-sm p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input
+              aria-label="Buscar contactos"
+              placeholder="Buscar por nombre, empresa, correo o teléfono"
+              value={busqueda}
+              maxLength={100}
+              onChange={(e) => setBusqueda(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          {hayFiltros && (
+            <Button variant="ghost" onClick={limpiarFiltros} className="text-slate-600">
+              <X className="h-4 w-4 mr-1" />
+              Limpiar filtros
+            </Button>
+          )}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Select value={filtros.estado ?? TODOS} onValueChange={(v) => cambiar({ estado: v === TODOS ? null : v })}>
+            <SelectTrigger aria-label="Filtrar por estado">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Todos los estados</SelectItem>
+              {ESTADOS_LEAD.map((estado) => (
+                <SelectItem key={estado} value={estado}>
+                  {ETIQUETA_ESTADO[estado]}
+                  {datos ? ` (${datos.por_estado[estado]})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={filtros.responsable === undefined ? TODOS : String(filtros.responsable)}
+            onValueChange={(v) => cambiar({ responsable: v === TODOS ? null : v })}
+          >
+            <SelectTrigger aria-label="Filtrar por responsable">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Todos los responsables</SelectItem>
+              <SelectItem value={SIN_RESPONSABLE}>Sin asignar</SelectItem>
+              {/* Si el usuario filtrado ya no existe, se muestra igual para poder quitar el filtro */}
+              {typeof filtros.responsable === "number" &&
+                !usuarios.data?.some((u) => u.id === filtros.responsable) && (
+                  <SelectItem value={String(filtros.responsable)}>Usuario #{filtros.responsable}</SelectItem>
+                )}
+              {usuarios.data?.map((u) => (
+                <SelectItem key={u.id} value={String(u.id)}>
+                  {u.nombre}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={filtros.accion ?? TODOS} onValueChange={(v) => cambiar({ accion: v === TODOS ? null : v })}>
+            <SelectTrigger aria-label="Filtrar por próxima acción">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Cualquier próxima acción</SelectItem>
+              {FILTROS_ACCION.map((accion) => (
+                <SelectItem key={accion} value={accion}>
+                  {ETIQUETA_FILTRO_ACCION[accion]}
+                  {datos && accion === "vencida" ? ` (${datos.acciones.vencidas})` : ""}
+                  {datos && accion === "hoy" ? ` (${datos.acciones.hoy})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {/* Cargando */}
@@ -314,7 +398,7 @@ const AdminContactos: React.FC = () => {
                   <TableHead className="min-w-[200px]">Prospecto</TableHead>
                   <TableHead className="min-w-[200px]">Solicitud</TableHead>
                   <TableHead className="w-[180px]">Estado y responsable</TableHead>
-                  <TableHead className="w-[130px]">Fecha</TableHead>
+                  <TableHead className="w-[140px]">Fecha y próxima acción</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -323,7 +407,13 @@ const AdminContactos: React.FC = () => {
                   return (
                     <TableRow key={lead.id} className="hover:bg-slate-50/70 transition-colors">
                       <TableCell className="align-top py-3.5">
-                        <div className="font-semibold text-slate-800 break-words max-w-[240px]">{lead.nombre}</div>
+                        <Link
+                          to={`/admin/contactos/${lead.id}`}
+                          state={{ desde: location.search }}
+                          className="block font-semibold text-[#2b358e] hover:underline break-words max-w-[240px]"
+                        >
+                          {lead.nombre}
+                        </Link>
                         {lead.empresa && (
                           <div className="text-xs text-slate-600 flex items-center gap-1 mt-0.5">
                             <Building2 className="h-3 w-3 flex-shrink-0 text-slate-400" />
@@ -412,10 +502,13 @@ const AdminContactos: React.FC = () => {
                       </TableCell>
 
                       <TableCell className="align-top py-3.5 text-xs text-muted-foreground whitespace-nowrap">
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1" title="Fecha de recepción">
                           <Calendar className="h-3 w-3 text-slate-400 flex-shrink-0" />
                           <span>{formatearFechaLead(lead.fecha_registro)}</span>
                         </div>
+                        {lead.proxima_accion_fecha && (
+                          <ProximaAccion lead={lead} hoy={datos.hoy} />
+                        )}
                       </TableCell>
                     </TableRow>
                   );

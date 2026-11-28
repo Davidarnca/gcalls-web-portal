@@ -1,4 +1,4 @@
-import type { LeadEstado } from "@/types/api";
+import type { Lead, LeadEstado, LeadFiltroAccion } from "@/types/api";
 
 /** Estados del pipeline en su orden natural (= LEADS_ESTADOS en public/api/config/leads.php) */
 export const ESTADOS_LEAD: readonly LeadEstado[] = [
@@ -46,3 +46,30 @@ export const formatearFechaLead = (fecha: string | null): string => {
   const [h, m] = (hora ?? "").split(":");
   return `${d} ${MESES[parseInt(mes, 10) - 1] ?? mes} ${anio}${h && m ? `, ${h}:${m}` : ""}`;
 };
+
+/** Estados en los que el lead sigue abierto (= LEADS_ESTADOS_ABIERTOS en PHP): solo estos generan avisos */
+export const ESTADOS_ABIERTOS: readonly LeadEstado[] = ["nuevo", "en_seguimiento", "cotizado"];
+
+export const FILTROS_ACCION: readonly LeadFiltroAccion[] = ["vencida", "hoy", "pendiente"];
+
+export const ETIQUETA_FILTRO_ACCION: Record<LeadFiltroAccion, string> = {
+  vencida: "Acción vencida",
+  hoy: "Acción para hoy",
+  pendiente: "Con próxima acción",
+};
+
+export const esFiltroAccion = (valor: string | null): valor is LeadFiltroAccion =>
+  valor !== null && (FILTROS_ACCION as readonly string[]).includes(valor);
+
+/**
+ * Situación de la próxima acción frente a "hoy" (fecha de Bogotá que entrega la API).
+ * Los leads cerrados (ganado, perdido, spam) no generan aviso.
+ */
+export function situacionAccion(lead: Pick<Lead, "estado" | "proxima_accion_fecha">, hoy: string): "vencida" | "hoy" | "programada" | null {
+  if (!lead.proxima_accion_fecha) return null;
+  if (!ESTADOS_ABIERTOS.includes(lead.estado)) return "programada";
+  // YYYY-MM-DD se compara bien como texto
+  if (lead.proxima_accion_fecha < hoy) return "vencida";
+  if (lead.proxima_accion_fecha === hoy) return "hoy";
+  return "programada";
+}
