@@ -69,8 +69,8 @@ src/
   lib/medios.ts                # urlMedio(): URL pública de una imagen subida (vacío = imagen por defecto)
   lib/api/admin-medios.ts      # subirImagen(): reduce en el navegador y sube a /api/admin/medios.php
   lib/api/admin-servicios.ts   # Cliente de /api/admin/servicios.php (y ErrorApi)
-  lib/api/admin-contactos.ts   # Cliente del CRM: listarLeads(filtros), actualizarLead(), listarUsuarios()
-  lib/leads.ts                 # Estados del lead (= LEADS_ESTADOS en PHP), etiquetas, colores, formato de fechas
+  lib/api/admin-contactos.ts   # Cliente del CRM: listarLeads(filtros), obtenerLead(), actualizarLead(), agregarNota(), listarUsuarios()
+  lib/leads.ts                 # Estados del lead (= LEADS_ESTADOS en PHP), etiquetas, colores, fechas, situacionAccion()
   lib/api/*.mock.ts            # Mocks DEV (import dinámico)
   contexts/AuthContext.tsx     # Sesión real contra /api/auth/*; usuario y csrfToken en memoria
   components/admin/            # AdminLayout, AdminSidebar, AdminNavbar, ProtectedRoute, ContenidosTabs, SelectorIcono, CampoImagen,
@@ -78,7 +78,7 @@ src/
   components/Mantenimiento.tsx # Pantalla de mantenimiento
   pages/                       # Páginas públicas
   pages/ServicioDetalle.tsx    # Plantilla única de /servicios/:slug (inactivo o inexistente → 404)
-  pages/admin/                 # Login, Dashboard, Contactos (leads), Contenidos, ContenidoInicio, ContenidoEquipo, ContenidoQuienesSomos, ContenidoDecalogo, ContenidoMercados, ContenidoQueGestionamos, ContenidoIdentidad, Servicios, ServicioEditar
+  pages/admin/                 # Login, Dashboard, Contactos (leads), ContactoDetalle (ficha), Contenidos, ContenidoInicio, ContenidoEquipo, ContenidoQuienesSomos, ContenidoDecalogo, ContenidoMercados, ContenidoQueGestionamos, ContenidoIdentidad, Servicios, ServicioEditar
 public/api/
   config/env.php               # Carga .env
   config/db.php                # get_db_connection() singleton
@@ -87,7 +87,7 @@ public/api/
   config/cors.php              # Lista blanca de orígenes + X-CSRF-Token
   config/contenidos.php        # CMS: esquema de secciones (global, inicio, identidad, equipo, quienes_somos, decalogo, mercados, que_gestionamos), validar_contenido()
   config/servicios.php         # Íconos y temas permitidos, validar_servicio_patch(), servicio_desde_fila()
-  config/leads.php             # CRM: estados, filtros del listado, lead_desde_fila(), leads_validar_patch(), leads_hoy()
+  config/leads.php             # CRM: estados (y abiertos), filtros, lead_desde_fila(), nota_desde_fila(), validaciones, leads_hoy()
   config/medios.php            # Usos de imagen, validación, regeneración con GD, medio_ruta(), medio_enviar()
   auth/{login,logout,me}.php
   contactos.php                # POST público del formulario
@@ -95,7 +95,8 @@ public/api/
   servicios.php                # GET público: servicios activos
   medio.php                    # GET público ?f=<nombre>: entrega una imagen subida (caché 1 año)
   marca.php                    # GET ?tipo=favicon|compartir: imagen de Identidad o la de public/ (index.html)
-  admin/contactos.php          # GET listado con filtros y paginación (admin, editor, viewer) / PATCH ?id= estado con CSRF (admin, editor)
+  admin/contactos.php          # GET listado o ?id= ficha con notas (admin, editor, viewer) / PATCH ?id= estado, responsable, próxima acción con CSRF (admin, editor)
+  admin/contactos-notas.php    # POST ?lead= nota con CSRF (admin, editor); autor = usuario de la sesión
   admin/usuarios.php           # GET id, nombre y rol de los usuarios (para elegir responsable); nunca correo ni hash
   admin/contenidos.php         # GET (admin, editor, viewer) / PUT con CSRF (admin, editor) ?seccion=
   admin/servicios.php          # GET todos / PATCH ?id= parcial con CSRF (activo, titulo, icono, tema, contenido)
@@ -147,11 +148,16 @@ encabezado ni elementos, el bloque completo (Experiencia / Metodología) se ocul
 Se añadieron 6 íconos (Droplets, Pickaxe, Plane, Shield, Waves, Zap; 41 en total, idénticos en PHP y TS).
 
 **CRM de leads (H2):** listado en `/admin/contactos` con búsqueda (nombre, empresa, correo, teléfono; `%` y `_` literales),
-filtros de estado y responsable (`sin` = sin asignar) y paginación de 25; los filtros viven en la URL. El estado se cambia
-por fila (admin, editor; viewer solo consulta) y **cada cambio se registra en `leads_historial`** (autor, antes, después)
-dentro de una transacción; guardar el mismo estado no crea fila. "Hoy" para próximas acciones = fecha de Bogotá que
-entrega la API (`hoy`), no la del navegador ni la del servidor MySQL. Notas, responsable, próxima acción, historial
-visible y borrado (solo admin; RESTRICT si hay cotizaciones) llegan en los PR B y C.
+filtros de estado, responsable (`sin` = sin asignar) y próxima acción (`vencida`, `hoy`, `pendiente`), paginación de 25;
+los filtros viven en la URL y la ficha `/admin/contactos/:id` vuelve al listado con ellos. En la ficha: estado,
+responsable (**solo admin o editor**; el viewer no puede ser responsable), próxima acción (texto y fecha **juntos**: con
+texto exige fecha y viceversa; ambos vacíos la borran) y notas (1 a 2000 caracteres, varias líneas, autor = sesión; no se
+editan ni borran). Viewer solo consulta. **Cada cambio de estado, responsable o próxima acción se registra en
+`leads_historial`** (autor, antes y después en texto legible) dentro de una transacción; guardar lo mismo no crea fila.
+Avisos de vencida/para hoy **solo para leads abiertos** (nuevo, en seguimiento, cotizado; `LEADS_ESTADOS_ABIERTOS` =
+`ESTADOS_ABIERTOS`): aviso en el listado, insignia en la fila y en la ficha, conteo en el Dashboard. "Hoy" = fecha de
+Bogotá que entrega la API (`hoy`), no la del navegador ni la del servidor MySQL. Historial visible y borrado (solo admin;
+RESTRICT si hay cotizaciones) llegan en el PR C.
 
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
@@ -238,13 +244,14 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H0 Línea base | Auth real, CSRF, sesiones, CORS, codificación, retiro de legado (PR #1, `47bb001`, 22/11) | ✅ Cerrado |
 | H1a CMS esencial | PR #2 contenidos globales (contacto, horario, redes, WhatsApp) · PR #3 servicios (plantilla única, edición, publicar/ocultar, selector en formulario) · PR #4 Inicio (banner y tarjetas) · PR #6 imágenes (identidad, banner, servicios) | ✅ Cerrado (#2–#6 fusionados, 22–23/11) |
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
-| H2 CRM de leads | PR A: migración, listado con filtros y paginación, cambio de estado (en revisión) · PR B: detalle, responsable, notas, próxima acción y aviso de vencidas · PR C: historial visible y borrado solo admin | En curso |
+| H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado (fusionado 28/11) · PR B: ficha, responsable, notas, próxima acción y aviso de vencidas (en revisión) · PR C: historial visible y borrado solo admin | En curso |
 | H3 Cotizaciones/PDF | Cotizaciones ligadas a leads, conceptos, cálculos, estados, PDF corporativo | Pendiente |
 | H4 Calidad y producción | ~~PHP 8.3 en el hosting~~ (hecho 23/11) · BD y `.env` en el hosting, SMTP PHP, rate limiting, antispam, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | Pendiente |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
-Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; pendiente de ejecutar en la BD local.
+Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 28/11** (MySQL 26.7.0).
+La BD local tiene GTID: respaldar con `mysqldump ... --single-transaction --set-gtid-purged=OFF` (sin eso, restaurar en el mismo servidor falla).
 Producción (verificado 23/11, PHP 8.3): sin BD ni `.env` aún; la API responde 503 controlado ("No se pudo conectar
 con la base de datos"); `marca.php` entrega favicon e imagen al compartir por defecto.
 
@@ -259,3 +266,7 @@ Pendientes menores detectados:
 - Imágenes subidas que dejan de usarse no se borran (falta limpieza; sin impacto práctico por ahora).
 - Leads: consulta redundante de `fecha_registro` tras INSERT (M-01). (Paginación y filtros, M-03: resueltos en H2 PR A.)
 - Aviso de próxima acción vencida solo visual en el panel (decisión 28/11); el correo llega con SMTP en H4.
+- Zona horaria: `fecha_registro` y la hora de notas/historial usan `CURRENT_TIMESTAMP` del servidor MySQL. Verificar la
+  zona del MySQL del hosting en H4 (o fijar `time_zone = '-05:00'` en la conexión) para que las horas salgan en hora de Colombia.
+- Sesión: el servidor corta por 2 h de inactividad; el límite de 8 h lo aplica solo la cookie (no se renueva). Falta
+  guardar la hora de inicio de sesión y cortar también a las 8 h en el servidor (pendiente de decidir: PR C o H4).
