@@ -201,7 +201,9 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 ## Seguridad (no negociable)
 
 - Sesión `GCALLS_SESSID`: HttpOnly, SameSite=Lax, Secure en HTTPS, idle 2 h (`gc_maxlifetime` = 7200),
-  lifetime 8 h, `session_regenerate_id(true)` al iniciar sesión, cookie expirada al caducar.
+  **duración máxima 8 h desde el login exigida por el servidor** (`authenticated_at` en la sesión, `GCALLS_ABSOLUTE_TIMEOUT`;
+  las sesiones sin esa marca empiezan a contar al primer uso), cookie de 8 h que no se renueva,
+  `session_regenerate_id(true)` al iniciar sesión, sesión destruida y cookie expirada al caducar.
 - Roles `admin`, `editor`, `viewer`. Todo endpoint admin llama `require_auth([...])` antes de tocar la BD.
   Ocultar botones en React **no** es autorización.
 - Toda operación mutativa (POST/PUT/PATCH/DELETE admin y logout) exige `X-CSRF-Token` → `validate_csrf_token()`.

@@ -19,6 +19,12 @@ const GCALLS_SESSION_NAME = 'GCALLS_SESSID';
 const GCALLS_IDLE_TIMEOUT = 7200;
 
 /**
+ * Duración máxima de una sesión desde el inicio de sesión: 8 horas, aunque haya actividad.
+ * El servidor la exige (no solo la cookie), así una cookie copiada a otro equipo tampoco dura más.
+ */
+const GCALLS_ABSOLUTE_TIMEOUT = 28800;
+
+/**
  * Indica si la solicitud actual llegó por HTTPS (directo o detrás de un proxy).
  */
 function is_https_request(): bool
@@ -50,7 +56,7 @@ function start_secure_session(): void
     session_name(GCALLS_SESSION_NAME);
 
     session_set_cookie_params([
-        'lifetime' => 28800,               // 8 horas de vida de la cookie en el cliente
+        'lifetime' => GCALLS_ABSOLUTE_TIMEOUT, // 8 horas de vida de la cookie en el cliente
         'path'     => '/',
         'domain'   => '',                  // Dominio actual
         'secure'   => is_https_request(),  // True bajo HTTPS (producción); False en HTTP (desarrollo local)
@@ -85,7 +91,7 @@ function destroy_session(): void
 
 /**
  * Comprueba si existe una sesión autenticada válida y activa.
- * Evalúa el timeout por inactividad de 2 horas (7200 segundos).
+ * Evalúa el timeout por inactividad de 2 horas y la duración máxima de 8 horas desde el login.
  *
  * @return array|null  Datos del usuario autenticado o null si no hay sesión válida.
  */
@@ -101,6 +107,18 @@ function check_auth(): ?array
 
     if (isset($_SESSION['last_activity']) && ($now - (int) $_SESSION['last_activity'] > GCALLS_IDLE_TIMEOUT)) {
         // Sesión expirada por inactividad: se destruye y se expira la cookie
+        destroy_session();
+        return null;
+    }
+
+    // Sesiones creadas antes de este control no tienen la hora de inicio: empiezan a contar ahora
+    // (nadie queda expulsado al desplegar el cambio)
+    if (!isset($_SESSION['authenticated_at'])) {
+        $_SESSION['authenticated_at'] = $now;
+    }
+
+    if ($now - (int) $_SESSION['authenticated_at'] > GCALLS_ABSOLUTE_TIMEOUT) {
+        // Sesión expirada por duración máxima: mismo tratamiento que la inactividad
         destroy_session();
         return null;
     }
