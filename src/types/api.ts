@@ -90,7 +90,8 @@ export type LogoutResponse = ApiResponse<never>;
 // Campos definidos en public/api/config/contenidos.php. Todos son texto; vacío = no mostrar
 // (en las imágenes, vacío = imagen por defecto).
 
-export type ContenidoSeccion = 'global' | 'inicio' | 'identidad' | 'equipo' | 'quienes_somos' | 'decalogo';
+export type ContenidoSeccion =
+  | 'global' | 'inicio' | 'identidad' | 'equipo' | 'quienes_somos' | 'decalogo' | 'mercados' | 'que_gestionamos';
 
 /** Usos de imagen aceptados por /api/admin/medios.php (definen tamaño y formato) */
 export type UsoImagen = 'logo' | 'favicon' | 'compartir' | 'foto' | 'retrato';
@@ -232,6 +233,53 @@ export interface ContenidoDecalogo {
   boton_ver_todos: string;
   propuesta_titulo: string;
   propuesta_texto: string;
+}
+
+export interface SectorMercado {
+  icono: string;
+  titulo: string;
+  descripcion: string;
+}
+
+export interface RecuadroMercados {
+  titulo: string;
+  texto: string;
+}
+
+/** Sección `mercados`: sectores y recuadros de experiencia. Sin recuadros, ese bloque no se muestra. */
+export interface ContenidoMercados {
+  encabezado_titulo: string;
+  encabezado_descripcion: string;
+  sectores: SectorMercado[];
+  capacidades_titulo: string;
+  capacidades_destacado: string;
+  capacidades_descripcion: string;
+  capacidades: RecuadroMercados[];
+}
+
+export interface AreaGestion {
+  icono: string;
+  titulo: string;
+  descripcion: string;
+  /** Un servicio incluido por línea */
+  items: string;
+}
+
+export interface PasoMetodologia {
+  titulo: string;
+}
+
+/** Sección `que_gestionamos`: áreas de servicio y pasos de la metodología. */
+export interface ContenidoQueGestionamos {
+  encabezado_titulo: string;
+  encabezado_descripcion: string;
+  servicios: AreaGestion[];
+  items_titulo: string;
+  metodologia_titulo: string;
+  metodologia_destacado: string;
+  metodologia_descripcion: string;
+  /** El sitio numera los pasos; sin pasos el bloque no se muestra */
+  metodologia: PasoMetodologia[];
 }
 
 /** GET /api/contenidos.php — `datos` puede venir parcial o vacío si nunca se guardó */
