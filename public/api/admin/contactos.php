@@ -6,12 +6,15 @@ declare(strict_types=1);
  * /api/admin/contactos.php — CRM de leads
  *
  * GET              → listado paginado (admin, editor, viewer).
- *                    Filtros opcionales: estado, responsable (id | "sin"), q (nombre, empresa,
- *                    correo o teléfono), pagina (desde 1), por_pagina (10 | 25 | 50 | 100; 25 por defecto).
- *                    data: { leads, total, pagina, por_pagina, paginas, hoy, por_estado }
- *                    total = leads que cumplen los filtros; por_estado = conteo de toda la base.
- * PATCH ?id=N      → cambio de estado (admin, editor). Exige X-CSRF-Token. Cuerpo: { estado }.
- *                    Registra el cambio en leads_historial. data: { lead }
+ *                    Filtros opcionales: estado, responsable (id | "sin"), accion (vencida | hoy | pendiente;
+ *                    solo leads abiertos), q (nombre, empresa, correo o teléfono), pagina (desde 1),
+ *                    por_pagina (10 | 25 | 50 | 100; 25 por defecto).
+ *                    data: { leads, total, pagina, por_pagina, paginas, hoy, por_estado, acciones }
+ *                    total = leads que cumplen los filtros; por_estado y acciones = conteos de toda la base.
+ * GET ?id=N        → ficha de un lead con sus notas (admin, editor, viewer). data: { lead, notas, hoy }
+ * PATCH ?id=N      → cambios del lead (admin, editor). Exige X-CSRF-Token. Cuerpo: cualquier subconjunto de
+ *                    { estado, responsable_id, proxima_accion, proxima_accion_fecha } (la próxima acción,
+ *                    texto y fecha juntos). Cada campo que cambia queda en leads_historial. data: { lead }
  *
  * 400 → validación (errors por campo) · 401/403 → sesión, rol o CSRF · 404 → lead
  * 405 → método · 500/503 → error de BD
@@ -34,26 +37,78 @@ $usuario = $metodo === 'GET'
     ? require_auth(['admin', 'editor', 'viewer'])
     : require_auth(['admin', 'editor']);
 
+/** Lee y valida ?id=; null si no viene */
+function leads_id_de_query(): ?int
+{
+    if (!isset($_GET['id'])) {
+        return null;
+    }
+    $id = is_string($_GET['id'])
+        ? filter_var($_GET['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+        : false;
+    if ($id === false) {
+        json_response(false, 'Lead no encontrado.', httpCode: 404);
+    }
+    return $id;
+}
+
+/** Un lead por id con su servicio y responsable, o null */
+function leads_buscar(PDO $pdo, int $id): ?array
+{
+    $stmt = $pdo->prepare(LEADS_SQL_BASE . ' WHERE l.id = :id');
+    $stmt->execute(['id' => $id]);
+    $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $fila === false ? null : lead_desde_fila($fila);
+}
+
 $pdo = null;
 
 try {
     if ($metodo === 'GET') {
+        $id = leads_id_de_query();
+        $hoy = leads_hoy();
+
+        // ── Ficha de un lead ─────────────────────────────────────────────────
+        if ($id !== null) {
+            $pdo = get_db_connection();
+            $lead = leads_buscar($pdo, $id);
+            if ($lead === null) {
+                json_response(false, 'Lead no encontrado.', httpCode: 404);
+            }
+
+            $stmt = $pdo->prepare(
+                'SELECT n.id, n.texto, n.creado_en, n.usuario_id, u.nombre AS autor
+                 FROM leads_notas n
+                 LEFT JOIN usuarios u ON u.id = n.usuario_id
+                 WHERE n.lead_id = :id
+                 ORDER BY n.creado_en DESC, n.id DESC'
+            );
+            $stmt->execute(['id' => $id]);
+            $notas = array_map('nota_desde_fila', $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+            json_response(true, 'Lead obtenido correctamente.', ['lead' => $lead, 'notas' => $notas, 'hoy' => $hoy]);
+        }
+
+        // ── Listado ──────────────────────────────────────────────────────────
         [$filtros, $errores] = leads_leer_filtros($_GET);
         if ($errores !== []) {
             json_response(false, 'Revisa los filtros.', ['errors' => $errores], 400);
         }
 
         $pdo = get_db_connection();
-        [$where, $params] = leads_where($filtros);
+        [$where, $params] = leads_where($filtros, $hoy);
 
         $conteo = $pdo->prepare('SELECT COUNT(*) FROM contactos_leads l' . $where);
         $conteo->execute($params);
         $total = (int) $conteo->fetchColumn();
 
+        // Filtrando por próxima acción, primero lo más urgente
+        $orden = $filtros['accion'] !== null
+            ? ' ORDER BY l.proxima_accion_fecha ASC, l.id DESC'
+            : ' ORDER BY l.fecha_registro DESC, l.id DESC';
+
         $porPagina = $filtros['por_pagina'];
-        $stmt = $pdo->prepare(
-            LEADS_SQL_BASE . $where . ' ORDER BY l.fecha_registro DESC, l.id DESC LIMIT :limite OFFSET :desde'
-        );
+        $stmt = $pdo->prepare(LEADS_SQL_BASE . $where . $orden . ' LIMIT :limite OFFSET :desde');
         foreach ($params as $clave => $valor) {
             $stmt->bindValue($clave, $valor, is_int($valor) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
@@ -69,14 +124,27 @@ try {
             }
         }
 
+        // Avisos de próxima acción (solo leads abiertos)
+        $abiertos = "'" . implode("', '", LEADS_ESTADOS_ABIERTOS) . "'"; // constantes, nunca datos del usuario
+        $avisos = $pdo->prepare(
+            "SELECT
+                 COALESCE(SUM(proxima_accion_fecha < :hoy1), 0) AS vencidas,
+                 COALESCE(SUM(proxima_accion_fecha = :hoy2), 0) AS hoy
+             FROM contactos_leads
+             WHERE estado IN ({$abiertos}) AND proxima_accion_fecha IS NOT NULL"
+        );
+        $avisos->execute(['hoy1' => $hoy, 'hoy2' => $hoy]);
+        $filaAvisos = $avisos->fetch(PDO::FETCH_ASSOC);
+
         json_response(true, 'Leads obtenidos correctamente.', [
             'leads'      => $leads,
             'total'      => $total,
             'pagina'     => $filtros['pagina'],
             'por_pagina' => $porPagina,
             'paginas'    => max(1, (int) ceil($total / $porPagina)),
-            'hoy'        => leads_hoy(),
+            'hoy'        => $hoy,
             'por_estado' => $porEstado,
+            'acciones'   => ['vencidas' => (int) $filaAvisos['vencidas'], 'hoy' => (int) $filaAvisos['hoy']],
         ]);
     }
 
@@ -85,8 +153,8 @@ try {
         json_response(false, 'Token CSRF inválido o ausente.', httpCode: 403);
     }
 
-    $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    if ($id === false || $id === null) {
+    $id = leads_id_de_query();
+    if ($id === null) {
         json_response(false, 'Lead no encontrado.', httpCode: 404);
     }
 
@@ -96,39 +164,89 @@ try {
     }
 
     $pdo = get_db_connection();
+
+    // El responsable debe existir y poder gestionar (admin o editor)
+    $nombreResponsableNuevo = null;
+    if (($cambios['responsable_id'] ?? null) !== null) {
+        $stmt = $pdo->prepare('SELECT nombre, rol FROM usuarios WHERE id = :id');
+        $stmt->execute(['id' => $cambios['responsable_id']]);
+        $responsable = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($responsable === false || !in_array($responsable['rol'], LEADS_ROLES_RESPONSABLE, true)) {
+            json_response(false, 'Revisa los campos marcados.', ['errors' => [
+                'responsable_id' => 'El responsable debe ser un usuario administrador o editor.',
+            ]], 400);
+        }
+        $nombreResponsableNuevo = $responsable['nombre'];
+    }
+
     $pdo->beginTransaction();
 
     // Bloquea la fila para que dos cambios simultáneos no dejen el historial desordenado
-    $actual = $pdo->prepare('SELECT estado FROM contactos_leads WHERE id = :id FOR UPDATE');
+    $actual = $pdo->prepare(
+        'SELECT l.estado, l.responsable_id, u.nombre AS responsable_nombre, l.proxima_accion, l.proxima_accion_fecha
+         FROM contactos_leads l
+         LEFT JOIN usuarios u ON u.id = l.responsable_id
+         WHERE l.id = :id FOR UPDATE'
+    );
     $actual->execute(['id' => $id]);
-    $estadoAnterior = $actual->fetchColumn();
-    if ($estadoAnterior === false) {
+    $antes = $actual->fetch(PDO::FETCH_ASSOC);
+    if ($antes === false) {
         $pdo->rollBack();
         json_response(false, 'Lead no encontrado.', httpCode: 404);
     }
 
-    if ($cambios['estado'] !== $estadoAnterior) {
-        $pdo->prepare('UPDATE contactos_leads SET estado = :estado WHERE id = :id')
-            ->execute(['estado' => $cambios['estado'], 'id' => $id]);
+    $sets = [];
+    $params = ['id' => $id];
+    $historial = []; // [campo, anterior, nuevo]
 
-        $pdo->prepare(
+    if (array_key_exists('estado', $cambios) && $cambios['estado'] !== $antes['estado']) {
+        $sets[] = 'estado = :estado';
+        $params['estado'] = $cambios['estado'];
+        $historial[] = ['estado', $antes['estado'], $cambios['estado']];
+    }
+
+    $responsableAntes = $antes['responsable_id'] !== null ? (int) $antes['responsable_id'] : null;
+    if (array_key_exists('responsable_id', $cambios) && $cambios['responsable_id'] !== $responsableAntes) {
+        $sets[] = 'responsable_id = :responsable';
+        $params['responsable'] = $cambios['responsable_id'];
+        $historial[] = ['responsable', $antes['responsable_nombre'], $nombreResponsableNuevo];
+    }
+
+    if (array_key_exists('proxima_accion', $cambios)
+        && ($cambios['proxima_accion'] !== $antes['proxima_accion'] || $cambios['proxima_accion_fecha'] !== $antes['proxima_accion_fecha'])) {
+        $sets[] = 'proxima_accion = :accion';
+        $sets[] = 'proxima_accion_fecha = :fecha';
+        $params['accion'] = $cambios['proxima_accion'];
+        $params['fecha'] = $cambios['proxima_accion_fecha'];
+        $historial[] = [
+            'proxima_accion',
+            leads_accion_legible($antes['proxima_accion'], $antes['proxima_accion_fecha']),
+            leads_accion_legible($cambios['proxima_accion'], $cambios['proxima_accion_fecha']),
+        ];
+    }
+
+    if ($sets !== []) {
+        // Columnas fijas: los nombres nunca vienen del usuario
+        $pdo->prepare('UPDATE contactos_leads SET ' . implode(', ', $sets) . ' WHERE id = :id')->execute($params);
+
+        $insertar = $pdo->prepare(
             'INSERT INTO leads_historial (lead_id, usuario_id, campo, valor_anterior, valor_nuevo)
              VALUES (:lead, :usuario, :campo, :anterior, :nuevo)'
-        )->execute([
-            'lead'     => $id,
-            'usuario'  => $usuario['id'],
-            'campo'    => 'estado',
-            'anterior' => $estadoAnterior,
-            'nuevo'    => $cambios['estado'],
-        ]);
+        );
+        foreach ($historial as [$campo, $anterior, $nuevo]) {
+            $insertar->execute([
+                'lead'     => $id,
+                'usuario'  => $usuario['id'],
+                'campo'    => $campo,
+                'anterior' => $anterior,
+                'nuevo'    => $nuevo,
+            ]);
+        }
     }
 
     $pdo->commit();
 
-    $stmt = $pdo->prepare(LEADS_SQL_BASE . ' WHERE l.id = :id');
-    $stmt->execute(['id' => $id]);
-
-    json_response(true, 'Cambios guardados.', ['lead' => lead_desde_fila($stmt->fetch(PDO::FETCH_ASSOC))]);
+    json_response(true, 'Cambios guardados.', ['lead' => leads_buscar($pdo, $id)]);
 } catch (PDOException $e) {
     if ($pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
