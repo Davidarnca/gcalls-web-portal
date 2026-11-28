@@ -268,5 +268,3 @@ Pendientes menores detectados:
 - Aviso de próxima acción vencida solo visual en el panel (decisión 28/11); el correo llega con SMTP en H4.
 - Zona horaria: `fecha_registro` y la hora de notas/historial usan `CURRENT_TIMESTAMP` del servidor MySQL. Verificar la
   zona del MySQL del hosting en H4 (o fijar `time_zone = '-05:00'` en la conexión) para que las horas salgan en hora de Colombia.
-- Sesión: el servidor corta por 2 h de inactividad; el límite de 8 h lo aplica solo la cookie (no se renueva). Falta
-  guardar la hora de inicio de sesión y cortar también a las 8 h en el servidor (pendiente de decidir: PR C o H4).
