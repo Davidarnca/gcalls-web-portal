@@ -61,12 +61,16 @@ export interface LeadsFiltros {
   estado?: LeadEstado;
   /** id del usuario o "sin" (sin responsable) */
   responsable?: number | "sin";
+  /** Próxima acción de leads abiertos: vencida (antes de hoy), hoy, o pendiente (cualquier fecha) */
+  accion?: LeadFiltroAccion;
   /** Busca en nombre, empresa, correo y teléfono (máx. 100 caracteres) */
   q?: string;
   /** Desde 1 */
   pagina?: number;
   por_pagina?: 10 | 25 | 50 | 100;
 }
+
+export type LeadFiltroAccion = "vencida" | "hoy" | "pendiente";
 
 // ── Respuesta del GET /api/admin/contactos.php ───────────────────────────────
 export interface LeadsListData {
@@ -80,14 +84,44 @@ export interface LeadsListData {
   hoy: string;
   /** Conteo por estado de toda la base, sin filtros */
   por_estado: Record<LeadEstado, number>;
+  /** Avisos de próxima acción de toda la base (solo leads abiertos: nuevo, en seguimiento, cotizado) */
+  acciones: { vencidas: number; hoy: number };
 }
 
 export type LeadsListResponse = ApiResponse<LeadsListData>;
 
-/** PATCH /api/admin/contactos.php?id= (por ahora solo estado) */
-export interface LeadPatch {
+/**
+ * PATCH /api/admin/contactos.php?id= — cualquier subconjunto.
+ * La próxima acción va completa: texto y fecha juntos (ambos vacíos la borran).
+ */
+export type LeadPatch = Partial<{
   estado: LeadEstado;
+  /** Usuario admin o editor; null = sin responsable */
+  responsable_id: number | null;
+  proxima_accion: string | null;
+  /** YYYY-MM-DD */
+  proxima_accion_fecha: string | null;
+}>;
+
+/** Fila de leads_notas con el nombre del autor */
+export interface LeadNota {
+  id: number;                 // INT UNSIGNED AUTO_INCREMENT
+  texto: string;              // TEXT NOT NULL (puede tener varias líneas)
+  autor_id: number | null;    // usuario_id (FK, SET NULL)
+  autor: string | null;       // null si el usuario ya no existe
+  creado_en: string;          // DATETIME → 'YYYY-MM-DD HH:MM:SS'
 }
+
+/** GET /api/admin/contactos.php?id= */
+export interface LeadFichaData {
+  lead: Lead;
+  /** De la más reciente a la más antigua */
+  notas: LeadNota[];
+  hoy: string;
+}
+
+export type LeadFichaResponse = ApiResponse<LeadFichaData>;
+export type NotaResponse = ApiResponse<{ nota: LeadNota }>;
 
 export type LeadResponse = ApiResponse<{ lead: Lead }>;
 

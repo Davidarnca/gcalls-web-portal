@@ -1,9 +1,64 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { listarLeads } from "@/lib/api/admin-contactos";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, FileText, Briefcase, LogOut } from "lucide-react";
+
+/** Resumen real de contactos: total, nuevos y próximas acciones vencidas o para hoy (solo leads abiertos) */
+const TarjetaContactos: React.FC = () => {
+  const resumen = useQuery({
+    queryKey: ["admin-leads", { por_pagina: 10 }],
+    queryFn: () => listarLeads({ por_pagina: 10 }),
+    retry: false,
+  });
+  const datos = resumen.data;
+  const total = datos ? Object.values(datos.por_estado).reduce((a, b) => a + b, 0) : null;
+
+  return (
+    <Card className="border-t-4 border-t-[#0e7734] shadow-sm">
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-medium text-slate-600">Contactos</CardTitle>
+        <Users className="h-4 w-4 text-[#0e7734]" />
+      </CardHeader>
+      <CardContent>
+        {resumen.isPending ? (
+          <div className="h-8 w-16 rounded bg-slate-100 animate-pulse" aria-label="Cargando resumen" />
+        ) : datos && total !== null ? (
+          <>
+            <Link to="/admin/contactos" className="text-2xl font-bold text-slate-800 hover:underline">
+              {total}
+            </Link>
+            <p className="text-xs text-muted-foreground mt-1">
+              {datos.por_estado.nuevo} {datos.por_estado.nuevo === 1 ? "nuevo" : "nuevos"} sin gestionar
+            </p>
+            {(datos.acciones.vencidas > 0 || datos.acciones.hoy > 0) && (
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium">
+                {datos.acciones.vencidas > 0 && (
+                  <Link to="/admin/contactos?accion=vencida" className="text-rose-700 hover:underline">
+                    {datos.acciones.vencidas} {datos.acciones.vencidas === 1 ? "acción vencida" : "acciones vencidas"}
+                  </Link>
+                )}
+                {datos.acciones.hoy > 0 && (
+                  <Link to="/admin/contactos?accion=hoy" className="text-amber-700 hover:underline">
+                    {datos.acciones.hoy} para hoy
+                  </Link>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="text-2xl font-bold text-slate-400">--</div>
+            <p className="text-xs text-muted-foreground mt-1">No se pudo cargar el resumen</p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
 
 const Dashboard = () => {
   const { logout } = useAuth();
@@ -43,16 +98,7 @@ const Dashboard = () => {
 
         {/* Tarjetas de Resumen (Mocks) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card className="border-t-4 border-t-[#0e7734] shadow-sm">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-slate-600">Contactos</CardTitle>
-              <Users className="h-4 w-4 text-[#0e7734]" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-slate-400">--</div>
-              <p className="text-xs text-muted-foreground mt-1">Próximamente</p>
-            </CardContent>
-          </Card>
+          <TarjetaContactos />
 
           <Card className="border-t-4 border-t-[#2b358e] shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
