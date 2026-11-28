@@ -1,4 +1,4 @@
-import type { Lead, LeadEstado, LeadFiltroAccion } from "@/types/api";
+import type { Lead, LeadEstado, LeadFiltroAccion, LeadHistorial } from "@/types/api";
 
 /** Estados del pipeline en su orden natural (= LEADS_ESTADOS en public/api/config/leads.php) */
 export const ESTADOS_LEAD: readonly LeadEstado[] = [
@@ -73,3 +73,27 @@ export function situacionAccion(lead: Pick<Lead, "estado" | "proxima_accion_fech
   if (lead.proxima_accion_fecha === hoy) return "hoy";
   return "programada";
 }
+
+/** Estado guardado en el historial (clave del ENUM) → etiqueta; otro texto se muestra tal cual */
+const etiquetaEstadoHistorial = (valor: string | null): string =>
+  valor === null ? "—" : esEstadoLead(valor) ? ETIQUETA_ESTADO[valor] : valor;
+
+/** Frase del cambio sin el autor: "cambió el estado de Nuevo a En seguimiento" */
+export const describirCambio = (h: LeadHistorial): string => {
+  const antes = h.anterior;
+  const despues = h.nuevo;
+  switch (h.campo) {
+    case "estado":
+      return `cambió el estado de ${etiquetaEstadoHistorial(antes)} a ${etiquetaEstadoHistorial(despues)}`;
+    case "responsable":
+      if (antes === null) return `asignó como responsable a ${despues}`;
+      if (despues === null) return `quitó al responsable (era ${antes})`;
+      return `cambió el responsable de ${antes} a ${despues}`;
+    case "proxima_accion":
+      if (antes === null) return `programó la próxima acción: ${despues}`;
+      if (despues === null) return `quitó la próxima acción (era ${antes})`;
+      return `cambió la próxima acción de ${antes} a ${despues}`;
+    default:
+      return "hizo un cambio";
+  }
+};

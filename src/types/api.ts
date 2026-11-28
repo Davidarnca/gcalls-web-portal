@@ -112,11 +112,27 @@ export interface LeadNota {
   creado_en: string;          // DATETIME → 'YYYY-MM-DD HH:MM:SS'
 }
 
+/** Qué campo del lead cambió (= valores de leads_historial.campo) */
+export type LeadHistorialCampo = "estado" | "responsable" | "proxima_accion";
+
+/** Fila de leads_historial con el nombre del autor */
+export interface LeadHistorial {
+  id: number;                       // INT UNSIGNED AUTO_INCREMENT
+  campo: LeadHistorialCampo;        // VARCHAR(30)
+  anterior: string | null;          // valor_anterior: texto legible; null = vacío
+  nuevo: string | null;             // valor_nuevo: texto legible; null = vacío
+  autor_id: number | null;          // usuario_id (FK, SET NULL)
+  autor: string | null;             // null si el usuario ya no existe
+  creado_en: string;                // DATETIME → 'YYYY-MM-DD HH:MM:SS'
+}
+
 /** GET /api/admin/contactos.php?id= */
 export interface LeadFichaData {
   lead: Lead;
   /** De la más reciente a la más antigua */
   notas: LeadNota[];
+  /** De la más reciente a la más antigua */
+  historial: LeadHistorial[];
   hoy: string;
 }
 
@@ -124,6 +140,9 @@ export type LeadFichaResponse = ApiResponse<LeadFichaData>;
 export type NotaResponse = ApiResponse<{ nota: LeadNota }>;
 
 export type LeadResponse = ApiResponse<{ lead: Lead }>;
+
+/** DELETE /api/admin/contactos.php?id= (solo admin; 409 si el lead tiene cotizaciones) */
+export type LeadEliminadoResponse = ApiResponse<null>;
 
 /** GET /api/admin/usuarios.php — para elegir responsable (sin correo ni hash) */
 export interface UsuarioResumen {
