@@ -311,11 +311,9 @@ const AdminContactos: React.FC = () => {
             <Table>
               <TableHeader className="bg-slate-50 border-b">
                 <TableRow>
-                  <TableHead className="min-w-[220px]">Prospecto</TableHead>
-                  <TableHead className="w-[150px]">Servicio</TableHead>
-                  <TableHead className="min-w-[160px]">Mensaje</TableHead>
-                  <TableHead className="w-[170px]">Estado</TableHead>
-                  <TableHead className="w-[130px]">Responsable</TableHead>
+                  <TableHead className="min-w-[200px]">Prospecto</TableHead>
+                  <TableHead className="min-w-[200px]">Solicitud</TableHead>
+                  <TableHead className="w-[180px]">Estado y responsable</TableHead>
                   <TableHead className="w-[130px]">Fecha</TableHead>
                 </TableRow>
               </TableHeader>
@@ -325,7 +323,7 @@ const AdminContactos: React.FC = () => {
                   return (
                     <TableRow key={lead.id} className="hover:bg-slate-50/70 transition-colors">
                       <TableCell className="align-top py-3.5">
-                        <div className="font-semibold text-slate-800">{lead.nombre}</div>
+                        <div className="font-semibold text-slate-800 break-words max-w-[240px]">{lead.nombre}</div>
                         {lead.empresa && (
                           <div className="text-xs text-slate-600 flex items-center gap-1 mt-0.5">
                             <Building2 className="h-3 w-3 flex-shrink-0 text-slate-400" />
@@ -348,29 +346,29 @@ const AdminContactos: React.FC = () => {
                         )}
                       </TableCell>
 
+                      {/* Solicitud: servicio de interés y mensaje del formulario */}
                       <TableCell className="align-top py-3.5 text-sm">
-                        {lead.servicio_interes !== null ? (
-                          <Badge variant="outline" className="font-normal text-xs bg-slate-50 text-slate-700 border-slate-200">
-                            {lead.servicio_titulo ?? `Servicio #${lead.servicio_interes}`}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground italic text-xs">General / No especificado</span>
-                        )}
-                      </TableCell>
-
-                      <TableCell className="align-top py-3.5 text-sm">
-                        {lead.mensaje ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="max-w-xs truncate block text-slate-600 cursor-help underline decoration-dotted decoration-slate-300 underline-offset-2">
-                                {lead.mensaje}
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-md p-3 text-sm whitespace-pre-wrap">{lead.mensaje}</TooltipContent>
-                          </Tooltip>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
+                        <div className="max-w-[260px] space-y-1">
+                          {lead.servicio_interes !== null ? (
+                            <span className="text-xs font-medium leading-snug text-slate-700 line-clamp-2" title={lead.servicio_titulo ?? undefined}>
+                              {lead.servicio_titulo ?? `Servicio #${lead.servicio_interes}`}
+                            </span>
+                          ) : (
+                            <span className="block text-muted-foreground italic text-xs">General / No especificado</span>
+                          )}
+                          {lead.mensaje ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="truncate block text-xs text-slate-600 cursor-help underline decoration-dotted decoration-slate-300 underline-offset-2">
+                                  {lead.mensaje}
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-md p-3 text-sm whitespace-pre-wrap">{lead.mensaje}</TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <span className="block text-xs text-muted-foreground">Sin mensaje</span>
+                          )}
+                        </div>
                       </TableCell>
 
                       <TableCell className="align-top py-3">
@@ -401,17 +399,16 @@ const AdminContactos: React.FC = () => {
                             {ETIQUETA_ESTADO[lead.estado]}
                           </Badge>
                         )}
-                      </TableCell>
-
-                      <TableCell className="align-top py-3.5 text-sm">
-                        {lead.responsable_nombre ? (
-                          <div className="flex items-center gap-1.5 text-slate-700">
-                            <UserRound className="h-3.5 w-3.5 flex-shrink-0 text-slate-400" />
-                            <span className="truncate max-w-[120px]">{lead.responsable_nombre}</span>
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground italic text-xs">Sin asignar</span>
-                        )}
+                        <div className="mt-1.5 text-xs">
+                          {lead.responsable_nombre ? (
+                            <div className="flex items-center gap-1 text-slate-700">
+                              <UserRound className="h-3 w-3 flex-shrink-0 text-slate-400" />
+                              <span className="truncate max-w-[140px]">{lead.responsable_nombre}</span>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground italic">Sin asignar</span>
+                          )}
+                        </div>
                       </TableCell>
 
                       <TableCell className="align-top py-3.5 text-xs text-muted-foreground whitespace-nowrap">
