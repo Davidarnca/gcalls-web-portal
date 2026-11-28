@@ -29,6 +29,8 @@ import AdminContenidoIdentidad from "./pages/admin/ContenidoIdentidad";
 import AdminContenidoEquipo from "./pages/admin/ContenidoEquipo";
 import AdminContenidoQuienesSomos from "./pages/admin/ContenidoQuienesSomos";
 import AdminContenidoDecalogo from "./pages/admin/ContenidoDecalogo";
+import AdminContenidoMercados from "./pages/admin/ContenidoMercados";
+import AdminContenidoQueGestionamos from "./pages/admin/ContenidoQueGestionamos";
 import AdminServicios from "./pages/admin/Servicios";
 import AdminServicioEditar from "./pages/admin/ServicioEditar";
 import ServicioDetalle from "./pages/ServicioDetalle";
@@ -67,6 +69,8 @@ const App = () => {
                   <Route path="contenidos/identidad" element={<AdminContenidoIdentidad />} />
                   <Route path="contenidos/quienes-somos" element={<AdminContenidoQuienesSomos />} />
                   <Route path="contenidos/decalogo" element={<AdminContenidoDecalogo />} />
+                  <Route path="contenidos/mercados" element={<AdminContenidoMercados />} />
+                  <Route path="contenidos/que-gestionamos" element={<AdminContenidoQueGestionamos />} />
                   <Route path="contenidos/equipo" element={<AdminContenidoEquipo />} />
                   <Route path="servicios" element={<AdminServicios />} />
                   <Route path="servicios/:id" element={<AdminServicioEditar />} />

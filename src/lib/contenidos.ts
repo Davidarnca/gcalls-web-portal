@@ -5,7 +5,9 @@ import type {
   ContenidoGlobal,
   ContenidoIdentidad,
   ContenidoInicio,
+  ContenidoMercados,
   ContenidoPublicoResponse,
+  ContenidoQueGestionamos,
   ContenidoQuienesSomos,
   ContenidoSeccion,
 } from "@/types/api";
@@ -195,6 +197,102 @@ export const CONTENIDO_DECALOGO_DEFAULT: ContenidoDecalogo = {
     "Integramos experiencia consultiva con inteligencia artificial y analítica avanzada para diseñar e implementar soluciones que optimizan la cadena de abastecimiento, fortalecen la gestión integral del negocio y generan resultados medibles en eficiencia, cumplimiento y sostenibilidad.",
 };
 
+/** Nuestros Mercados: textos originales (sectores con su ícono, experiencia y recuadros). */
+export const CONTENIDO_MERCADOS_DEFAULT: ContenidoMercados = {
+  encabezado_titulo: "Industrias que Atendemos",
+  encabezado_descripcion:
+    "Trabajamos con organizaciones de sectores estratégicos, aportando soluciones especializadas que combinan experiencia, analítica e inteligencia artificial para optimizar su desempeño. Nuestra misión es impulsar la sostenibilidad y la responsabilidad corporativa en cada industria que servimos.",
+  sectores: [
+    { icono: "Droplets", titulo: "Oil & Gas", descripcion: "Optimización de operaciones, abastecimiento y cumplimiento regulatorio." },
+    { icono: "Zap", titulo: "Energía", descripcion: "Eficiencia operativa, sostenibilidad y gestión de activos." },
+    { icono: "Pickaxe", titulo: "Minería", descripcion: "Optimización de la cadena de suministro y gestión ambiental." },
+    { icono: "Leaf", titulo: "Medio Ambiente y Sostenibilidad", descripcion: "Estrategias ESG, cumplimiento y gestión de impacto." },
+    { icono: "Waves", titulo: "Agua y Saneamiento", descripcion: "Eficiencia operativa y gestión sostenible de recursos." },
+    { icono: "Truck", titulo: "Transporte y Logística", descripcion: "Optimización de redes, costos y niveles de servicio." },
+    { icono: "Building2", titulo: "Infraestructura", descripcion: "Gestión integral de proyectos y riesgos." },
+    { icono: "Plane", titulo: "Aeropuertos", descripcion: "Eficiencia operativa, cumplimiento y experiencia del usuario." },
+  ],
+  capacidades_titulo: "Experiencia",
+  capacidades_destacado: "Multisectorial",
+  capacidades_descripcion:
+    "Nuestra experiencia en diversos sectores nos permite ofrecer perspectivas únicas y soluciones innovadoras adaptadas a cada industria.",
+  capacidades: [
+    {
+      titulo: "Alcance Nacional",
+      texto:
+        "Operamos en todo el país, brindando servicios de calidad con presencia local y estándares internacionales en cada proyecto que emprendemos.",
+    },
+    {
+      titulo: "Proyección Internacional",
+      texto:
+        "Contamos con alianzas estratégicas internacionales que nos permiten incorporar las mejores prácticas globales en nuestras soluciones locales.",
+    },
+  ],
+};
+
+/** ¿Qué Gestionamos?: textos originales. Los servicios incluidos van uno por línea. */
+export const CONTENIDO_QUE_GESTIONAMOS_DEFAULT: ContenidoQueGestionamos = {
+  encabezado_titulo: "¿Qué Gestionamos?",
+  encabezado_descripcion:
+    "Ofrecemos servicios integrales en seis áreas clave para transformar su organización hacia la sostenibilidad y la excelencia operacional.",
+  servicios: [
+    {
+      icono: "TrendingUp",
+      titulo: "Gestión de Cadena de Abastecimiento",
+      descripcion:
+        "Optimización integral de procesos logísticos, planificación estratégica, reducción de costos operativos y mejora de la eficiencia en toda la cadena de valor.",
+      items:
+        "Diseño y optimización de redes logísticas\nGestión de inventarios y almacenes\nPlanificación de la demanda y suministro\nImplementación de tecnologías de trazabilidad",
+    },
+    {
+      icono: "Leaf",
+      titulo: "Gestión Ambiental",
+      descripcion:
+        "Desarrollo e implementación de sistemas de gestión ambiental, evaluación de impactos, programas de reducción de huella de carbono y economía circular.",
+      items:
+        "Estudios de impacto ambiental\nCertificaciones ISO 14001\nGestión de residuos y economía circular\nProgramas de eficiencia energética",
+    },
+    {
+      icono: "Shield",
+      titulo: "Seguridad Industrial",
+      descripcion:
+        "Implementación de sistemas de gestión de seguridad, identificación de riesgos, planes de prevención y cumplimiento de normativas de seguridad laboral.",
+      items:
+        "Evaluación de riesgos operacionales\nDiseño de protocolos de seguridad\nAuditorías de seguridad industrial\nPlanes de emergencia y contingencia",
+    },
+    {
+      icono: "Heart",
+      titulo: "Salud Ocupacional",
+      descripcion:
+        "Programas integrales de salud laboral, prevención de enfermedades ocupacionales, vigilancia epidemiológica y promoción del bienestar en el trabajo.",
+      items:
+        "Exámenes médicos ocupacionales\nProgramas de vigilancia epidemiológica\nEvaluación de riesgos ergonómicos\nPromoción de estilos de vida saludable",
+    },
+    {
+      icono: "Users",
+      titulo: "Responsabilidad Social Empresarial",
+      descripcion:
+        "Desarrollo de estrategias de RSE, programas de relacionamiento comunitario, voluntariado corporativo y medición de impacto social.",
+      items:
+        "Diseño de programas de RSE\nRelacionamiento con stakeholders\nMedición de impacto social\nReportes de sostenibilidad",
+    },
+    {
+      icono: "FileCheck",
+      titulo: "Consultoría y Auditoría",
+      descripcion:
+        "Servicios especializados de consultoría estratégica, auditorías de cumplimiento, diagnósticos organizacionales y planes de mejora continua.",
+      items:
+        "Auditorías de sistemas de gestión\nDiagnósticos organizacionales\nPlanes de mejora continua\nCapacitación y formación",
+    },
+  ],
+  items_titulo: "Servicios Incluidos:",
+  metodologia_titulo: "Nuestra",
+  metodologia_destacado: "Metodología",
+  metodologia_descripcion:
+    "Aplicamos un enfoque sistemático y personalizado en cada proyecto, asegurando resultados medibles y sostenibles en el tiempo.",
+  metodologia: [{ titulo: "Diagnóstico" }, { titulo: "Planificación" }, { titulo: "Implementación" }, { titulo: "Seguimiento" }],
+};
+
 /** Combina lo guardado con el respaldo, campo por campo (texto o listas). */
 export function combinarConRespaldo<T extends object>(
   respaldo: T,
@@ -205,7 +303,7 @@ export function combinarConRespaldo<T extends object>(
   for (const clave of Object.keys(respaldo) as (keyof T)[]) {
     const valor = datos[clave];
     const esLista = Array.isArray(respaldo[clave]);
-    if ((!esLista && typeof valor === "string") || (esLista && Array.isArray(valor) && valor.length > 0)) {
+    if ((!esLista && typeof valor === "string") || (esLista && Array.isArray(valor))) {
       resultado[clave] = valor as T[keyof T];
     }
   }
@@ -260,6 +358,14 @@ export const useContenidoQuienesSomos = (): ContenidoQuienesSomos =>
 /** Página Decálogo. */
 export const useContenidoDecalogo = (): ContenidoDecalogo =>
   useContenido("decalogo", CONTENIDO_DECALOGO_DEFAULT);
+
+/** Página Nuestros Mercados. */
+export const useContenidoMercados = (): ContenidoMercados =>
+  useContenido("mercados", CONTENIDO_MERCADOS_DEFAULT);
+
+/** Página ¿Qué Gestionamos? */
+export const useContenidoQueGestionamos = (): ContenidoQueGestionamos =>
+  useContenido("que_gestionamos", CONTENIDO_QUE_GESTIONAMOS_DEFAULT);
 
 /** Logos e imágenes de marca. */
 export const useContenidoIdentidad = (): ContenidoIdentidad =>
