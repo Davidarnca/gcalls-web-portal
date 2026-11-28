@@ -125,6 +125,53 @@ function contenidos_schema(): array
             'propuesta_titulo' => ['tipo' => 'texto',      'max' => 80,  'etiqueta' => 'Título de la propuesta de valor'],
             'propuesta_texto'  => ['tipo' => 'multilinea', 'max' => 800, 'etiqueta' => 'Texto de la propuesta de valor'],
         ],
+        'mercados' => [
+            'encabezado_titulo'      => ['tipo' => 'texto',      'max' => 80,  'etiqueta' => 'Título del encabezado'],
+            'encabezado_descripcion' => ['tipo' => 'multilinea', 'max' => 800, 'etiqueta' => 'Descripción del encabezado'],
+            'sectores' => [
+                'tipo' => 'lista', 'min' => 1, 'max' => 12, 'etiqueta' => 'Sector',
+                'campos' => [
+                    'icono'       => ['tipo' => 'icono',      'max' => 40,  'etiqueta' => 'Ícono', 'requerido' => true],
+                    'titulo'      => ['tipo' => 'texto',      'max' => 80,  'etiqueta' => 'Título', 'requerido' => true],
+                    'descripcion' => ['tipo' => 'multilinea', 'max' => 200, 'etiqueta' => 'Descripción'],
+                ],
+            ],
+            'capacidades_titulo'      => ['tipo' => 'texto',      'max' => 60,  'etiqueta' => 'Título de experiencia'],
+            'capacidades_destacado'   => ['tipo' => 'texto',      'max' => 60,  'etiqueta' => 'Título destacado de experiencia'],
+            'capacidades_descripcion' => ['tipo' => 'multilinea', 'max' => 400, 'etiqueta' => 'Descripción de experiencia'],
+            // Pueden quedar en 0: si no se cargan, el bloque de recuadros no se muestra
+            'capacidades' => [
+                'tipo' => 'lista', 'min' => 0, 'max' => 4, 'etiqueta' => 'Recuadro',
+                'campos' => [
+                    'titulo' => ['tipo' => 'texto',      'max' => 80,  'etiqueta' => 'Título', 'requerido' => true],
+                    'texto'  => ['tipo' => 'multilinea', 'max' => 400, 'etiqueta' => 'Texto'],
+                ],
+            ],
+        ],
+        'que_gestionamos' => [
+            'encabezado_titulo'      => ['tipo' => 'texto',      'max' => 80,  'etiqueta' => 'Título del encabezado'],
+            'encabezado_descripcion' => ['tipo' => 'multilinea', 'max' => 600, 'etiqueta' => 'Descripción del encabezado'],
+            'servicios' => [
+                'tipo' => 'lista', 'min' => 1, 'max' => 8, 'etiqueta' => 'Área',
+                'campos' => [
+                    'icono'       => ['tipo' => 'icono',      'max' => 40,  'etiqueta' => 'Ícono', 'requerido' => true],
+                    'titulo'      => ['tipo' => 'texto',      'max' => 100, 'etiqueta' => 'Título', 'requerido' => true],
+                    'descripcion' => ['tipo' => 'multilinea', 'max' => 500, 'etiqueta' => 'Descripción'],
+                    'items'       => ['tipo' => 'multilinea', 'max' => 800, 'etiqueta' => 'Servicios incluidos', 'max_lineas' => 8],
+                ],
+            ],
+            'items_titulo'            => ['tipo' => 'texto',      'max' => 60,  'etiqueta' => 'Título de servicios incluidos'],
+            'metodologia_titulo'      => ['tipo' => 'texto',      'max' => 60,  'etiqueta' => 'Título de la metodología'],
+            'metodologia_destacado'   => ['tipo' => 'texto',      'max' => 60,  'etiqueta' => 'Título destacado de la metodología'],
+            'metodologia_descripcion' => ['tipo' => 'multilinea', 'max' => 400, 'etiqueta' => 'Descripción de la metodología'],
+            // Sin pasos, el bloque de pasos no se muestra
+            'metodologia' => [
+                'tipo' => 'lista', 'min' => 0, 'max' => 6, 'etiqueta' => 'Paso',
+                'campos' => [
+                    'titulo' => ['tipo' => 'texto', 'max' => 60, 'etiqueta' => 'Título', 'requerido' => true],
+                ],
+            ],
+        ],
         'inicio' => [
             'hero_imagen'              => ['tipo' => 'imagen',     'uso' => 'foto', 'max' => 80, 'etiqueta' => 'Foto de fondo del banner'],
             'hero_antetitulo'          => ['tipo' => 'texto',      'max' => 60,  'etiqueta' => 'Antetítulo del banner'],

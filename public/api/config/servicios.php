@@ -25,10 +25,10 @@ require_once __DIR__ . '/medios.php'; // fotos de fondo
 
 const SERVICIOS_ICONOS = [
     'Activity', 'Award', 'BarChart3', 'BrainCircuit', 'Briefcase', 'Building2', 'CheckCircle2',
-    'ClipboardCheck', 'Container', 'Factory', 'FileCheck', 'Gavel', 'Globe', 'Handshake', 'HardHat',
-    'Heart', 'HeartHandshake', 'Landmark', 'Leaf', 'Lightbulb', 'LineChart', 'Recycle', 'Scale', 'Settings',
-    'ShieldAlert', 'ShieldCheck', 'Sprout', 'Stethoscope', 'Target', 'TreePine', 'TrendingUp',
-    'Truck', 'UserCheck', 'Users', 'Users2',
+    'ClipboardCheck', 'Container', 'Droplets', 'Factory', 'FileCheck', 'Gavel', 'Globe', 'Handshake', 'HardHat',
+    'Heart', 'HeartHandshake', 'Landmark', 'Leaf', 'Lightbulb', 'LineChart', 'Pickaxe', 'Plane', 'Recycle', 'Scale', 'Settings',
+    'Shield', 'ShieldAlert', 'ShieldCheck', 'Sprout', 'Stethoscope', 'Target', 'TreePine', 'TrendingUp',
+    'Truck', 'UserCheck', 'Users', 'Users2', 'Waves', 'Zap',
 ];
 
 const SERVICIOS_TEMAS = ['marca', 'esmeralda', 'naranja', 'cian', 'violeta', 'azul'];
