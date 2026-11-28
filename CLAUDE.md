@@ -69,8 +69,8 @@ src/
   lib/medios.ts                # urlMedio(): URL pública de una imagen subida (vacío = imagen por defecto)
   lib/api/admin-medios.ts      # subirImagen(): reduce en el navegador y sube a /api/admin/medios.php
   lib/api/admin-servicios.ts   # Cliente de /api/admin/servicios.php (y ErrorApi)
-  lib/api/admin-contactos.ts   # Cliente del CRM: listarLeads(filtros), obtenerLead(), actualizarLead(), agregarNota(), listarUsuarios()
-  lib/leads.ts                 # Estados del lead (= LEADS_ESTADOS en PHP), etiquetas, colores, fechas, situacionAccion()
+  lib/api/admin-contactos.ts   # Cliente del CRM: listarLeads(filtros), obtenerLead(), actualizarLead(), agregarNota(), eliminarLead(), listarUsuarios()
+  lib/leads.ts                 # Estados del lead (= LEADS_ESTADOS en PHP), etiquetas, colores, fechas, situacionAccion(), describirCambio()
   lib/api/*.mock.ts            # Mocks DEV (import dinámico)
   contexts/AuthContext.tsx     # Sesión real contra /api/auth/*; usuario y csrfToken en memoria
   components/admin/            # AdminLayout, AdminSidebar, AdminNavbar, ProtectedRoute, ContenidosTabs, SelectorIcono, CampoImagen,
@@ -87,7 +87,7 @@ public/api/
   config/cors.php              # Lista blanca de orígenes + X-CSRF-Token
   config/contenidos.php        # CMS: esquema de secciones (global, inicio, identidad, equipo, quienes_somos, decalogo, mercados, que_gestionamos), validar_contenido()
   config/servicios.php         # Íconos y temas permitidos, validar_servicio_patch(), servicio_desde_fila()
-  config/leads.php             # CRM: estados (y abiertos), filtros, lead_desde_fila(), nota_desde_fila(), validaciones, leads_hoy()
+  config/leads.php             # CRM: estados (y abiertos), filtros, lead_desde_fila(), nota_desde_fila(), historial_desde_fila(), validaciones, leads_hoy()
   config/medios.php            # Usos de imagen, validación, regeneración con GD, medio_ruta(), medio_enviar()
   auth/{login,logout,me}.php
   contactos.php                # POST público del formulario
@@ -95,7 +95,7 @@ public/api/
   servicios.php                # GET público: servicios activos
   medio.php                    # GET público ?f=<nombre>: entrega una imagen subida (caché 1 año)
   marca.php                    # GET ?tipo=favicon|compartir: imagen de Identidad o la de public/ (index.html)
-  admin/contactos.php          # GET listado o ?id= ficha con notas (admin, editor, viewer) / PATCH ?id= estado, responsable, próxima acción con CSRF (admin, editor)
+  admin/contactos.php          # GET listado o ?id= ficha con notas e historial (admin, editor, viewer) / PATCH ?id= estado, responsable, próxima acción con CSRF (admin, editor) / DELETE ?id= con CSRF (solo admin; 409 con cotizaciones)
   admin/contactos-notas.php    # POST ?lead= nota con CSRF (admin, editor); autor = usuario de la sesión
   admin/usuarios.php           # GET id, nombre y rol de los usuarios (para elegir responsable); nunca correo ni hash
   admin/contenidos.php         # GET (admin, editor, viewer) / PUT con CSRF (admin, editor) ?seccion=
@@ -156,8 +156,13 @@ editan ni borran). Viewer solo consulta. **Cada cambio de estado, responsable o 
 `leads_historial`** (autor, antes y después en texto legible) dentro de una transacción; guardar lo mismo no crea fila.
 Avisos de vencida/para hoy **solo para leads abiertos** (nuevo, en seguimiento, cotizado; `LEADS_ESTADOS_ABIERTOS` =
 `ESTADOS_ABIERTOS`): aviso en el listado, insignia en la fila y en la ficha, conteo en el Dashboard. "Hoy" = fecha de
-Bogotá que entrega la API (`hoy`), no la del navegador ni la del servidor MySQL. Historial visible y borrado (solo admin;
-RESTRICT si hay cotizaciones) llegan en el PR C.
+Bogotá que entrega la API (`hoy`), no la del navegador ni la del servidor MySQL. **Historial visible:** la ficha lista, del más reciente al más antiguo,
+quién cambió qué (`describirCambio()`: «Ana cambió el estado de Nuevo a En seguimiento»); se recarga tras cada cambio.
+**Borrado (solo admin):** botón «Eliminar contacto» en la ficha con confirmación; `DELETE ?id=` exige rol admin y CSRF
+(el servidor decide, ocultar el botón no basta). Borra el lead con sus notas e historial (`ON DELETE CASCADE`); si tiene
+cotizaciones la FK `RESTRICT` lo impide y la API responde 409 sin borrar nada. Es definitivo (sin papelera): para
+descartar un contacto sin destruirlo existe el estado Spam. Como el historial se va con el lead, cada borrado deja una
+línea en `error_log` (id, nombre y usuario). Los registros QA 7, 8 y 9 no se borran.
 
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
@@ -246,7 +251,7 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H0 Línea base | Auth real, CSRF, sesiones, CORS, codificación, retiro de legado (PR #1, `47bb001`, 22/11) | ✅ Cerrado |
 | H1a CMS esencial | PR #2 contenidos globales (contacto, horario, redes, WhatsApp) · PR #3 servicios (plantilla única, edición, publicar/ocultar, selector en formulario) · PR #4 Inicio (banner y tarjetas) · PR #6 imágenes (identidad, banner, servicios) | ✅ Cerrado (#2–#6 fusionados, 22–23/11) |
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
-| H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado (fusionado 28/11) · PR B: ficha, responsable, notas, próxima acción y aviso de vencidas (en revisión) · PR C: historial visible y borrado solo admin | En curso |
+| H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor (todos fusionados 28/11) · PR C: historial visible y borrado solo admin (en revisión) | En curso (cierra con el PR C) |
 | H3 Cotizaciones/PDF | Cotizaciones ligadas a leads, conceptos, cálculos, estados, PDF corporativo | Pendiente |
 | H4 Calidad y producción | ~~PHP 8.3 en el hosting~~ (hecho 23/11) · BD y `.env` en el hosting, SMTP PHP, rate limiting, antispam, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | Pendiente |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |

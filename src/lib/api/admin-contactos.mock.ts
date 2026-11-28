@@ -12,7 +12,18 @@
  * Se activa con VITE_USE_MOCK_LEADS="true" desde src/lib/api/admin-contactos.ts.
  */
 
-import type { Lead, LeadEstado, LeadFichaData, LeadNota, LeadPatch, LeadsFiltros, LeadsListData, UsuarioResumen } from "@/types/api";
+import type {
+  Lead,
+  LeadEstado,
+  LeadFichaData,
+  LeadHistorial,
+  LeadHistorialCampo,
+  LeadNota,
+  LeadPatch,
+  LeadsFiltros,
+  LeadsListData,
+  UsuarioResumen,
+} from "@/types/api";
 import { ErrorApi } from "@/lib/api/admin-servicios";
 import { ESTADOS_LEAD, situacionAccion } from "@/lib/leads";
 
@@ -129,6 +140,24 @@ const MOCK_USUARIOS: UsuarioResumen[] = [
 
 const hoyMock = () => new Date().toISOString().slice(0, 10);
 const MOCK_NOTAS: Record<number, LeadNota[]> = {};
+const MOCK_HISTORIAL: Record<number, LeadHistorial[]> = {};
+/** Leads que simulan tener cotizaciones: no se pueden eliminar (409) */
+const MOCK_CON_COTIZACION = new Set<number>([2]);
+
+const ahoraMock = () => new Date().toISOString().slice(0, 19).replace("T", " ");
+
+const registrarCambio = (leadId: number, campo: LeadHistorialCampo, anterior: string | null, nuevo: string | null) => {
+  const fila: LeadHistorial = {
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    campo,
+    anterior,
+    nuevo,
+    autor_id: 1,
+    autor: "Admin de prueba",
+    creado_en: ahoraMock(),
+  };
+  MOCK_HISTORIAL[leadId] = [fila, ...(MOCK_HISTORIAL[leadId] ?? [])];
+};
 
 const espera = () => new Promise((resolve) => setTimeout(resolve, 400));
 
@@ -172,14 +201,23 @@ export const mockActualizarLead = async (id: number, cambios: LeadPatch): Promis
   await espera();
   const lead = MOCK_LEADS.find((l) => l.id === id);
   if (!lead) throw new ErrorApi("Lead no encontrado.", 404);
-  if (cambios.estado) lead.estado = cambios.estado;
-  if (cambios.responsable_id !== undefined) {
+  if (cambios.estado && cambios.estado !== lead.estado) {
+    registrarCambio(id, "estado", lead.estado, cambios.estado);
+    lead.estado = cambios.estado;
+  }
+  if (cambios.responsable_id !== undefined && cambios.responsable_id !== lead.responsable_id) {
+    const nombre = MOCK_USUARIOS.find((u) => u.id === cambios.responsable_id)?.nombre ?? null;
+    registrarCambio(id, "responsable", lead.responsable_nombre, nombre);
     lead.responsable_id = cambios.responsable_id;
-    lead.responsable_nombre = MOCK_USUARIOS.find((u) => u.id === cambios.responsable_id)?.nombre ?? null;
+    lead.responsable_nombre = nombre;
   }
   if (cambios.proxima_accion !== undefined) {
+    const legible = (t: string | null, f: string | null) => (t ? `${t} (${f})` : null);
+    const antes = legible(lead.proxima_accion, lead.proxima_accion_fecha);
     lead.proxima_accion = cambios.proxima_accion || null;
     lead.proxima_accion_fecha = cambios.proxima_accion_fecha || null;
+    const despues = legible(lead.proxima_accion, lead.proxima_accion_fecha);
+    if (antes !== despues) registrarCambio(id, "proxima_accion", antes, despues);
   }
   return { ...lead };
 };
@@ -195,7 +233,25 @@ export const mockObtenerLead = async (id: number): Promise<LeadFichaData> => {
   await espera();
   const lead = MOCK_LEADS.find((l) => l.id === id);
   if (!lead) throw new ErrorApi("Lead no encontrado.", 404);
-  return { lead: { ...lead }, notas: [...(MOCK_NOTAS[id] ?? [])], hoy: hoyMock() };
+  return {
+    lead: { ...lead },
+    notas: [...(MOCK_NOTAS[id] ?? [])],
+    historial: [...(MOCK_HISTORIAL[id] ?? [])],
+    hoy: hoyMock(),
+  };
+};
+
+/** Simula DELETE /api/admin/contactos.php?id= (409 si el lead tiene cotizaciones) */
+export const mockEliminarLead = async (id: number): Promise<void> => {
+  await espera();
+  const indice = MOCK_LEADS.findIndex((l) => l.id === id);
+  if (indice === -1) throw new ErrorApi("Lead no encontrado.", 404);
+  if (MOCK_CON_COTIZACION.has(id)) {
+    throw new ErrorApi("Este contacto tiene cotizaciones asociadas y no se puede eliminar.", 409);
+  }
+  MOCK_LEADS.splice(indice, 1);
+  delete MOCK_NOTAS[id];
+  delete MOCK_HISTORIAL[id];
 };
 
 /** Simula POST /api/admin/contactos-notas.php?lead= */

@@ -331,6 +331,20 @@ function nota_desde_fila(array $fila): array
     ];
 }
 
+/** Fila de leads_historial (con el nombre del autor) → contrato `LeadHistorial` (src/types/api.ts) */
+function historial_desde_fila(array $fila): array
+{
+    return [
+        'id'        => (int) $fila['id'],
+        'campo'     => $fila['campo'],            // estado | responsable | proxima_accion
+        'anterior'  => $fila['valor_anterior'],   // texto legible; null = vacío
+        'nuevo'     => $fila['valor_nuevo'],
+        'autor_id'  => $fila['usuario_id'] !== null ? (int) $fila['usuario_id'] : null,
+        'autor'     => $fila['autor'],            // null si el usuario ya no existe
+        'creado_en' => $fila['creado_en'],
+    ];
+}
+
 /**
  * Valida el texto de una nota: obligatorio, hasta LEADS_NOTA_MAX caracteres, admite varias líneas.
  * Se guarda tal cual (sin escapar); el panel lo muestra como texto.

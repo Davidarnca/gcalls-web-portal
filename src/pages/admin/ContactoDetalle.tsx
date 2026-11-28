@@ -1,14 +1,31 @@
-import React, { useEffect } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Lead, LeadFichaData, LeadPatch, UsuarioResumen } from "@/types/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { actualizarLead, agregarNota, listarUsuarios, obtenerLead } from "@/lib/api/admin-contactos";
+import { actualizarLead, agregarNota, eliminarLead, listarUsuarios, obtenerLead } from "@/lib/api/admin-contactos";
 import { ErrorApi } from "@/lib/api/admin-servicios";
-import { ESTADOS_LEAD, ESTILO_ESTADO, ETIQUETA_ESTADO, esEstadoLead, formatearFechaLead, situacionAccion } from "@/lib/leads";
+import {
+  ESTADOS_LEAD,
+  ESTILO_ESTADO,
+  ETIQUETA_ESTADO,
+  describirCambio,
+  esEstadoLead,
+  formatearFechaLead,
+  situacionAccion,
+} from "@/lib/leads";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +41,7 @@ import {
   Building2,
   Calendar,
   CalendarClock,
+  History,
   Lock,
   Mail,
   MessageSquareText,
@@ -33,6 +51,7 @@ import {
   SearchX,
   StickyNote,
   Tag,
+  Trash2,
   X,
 } from "lucide-react";
 
@@ -89,6 +108,8 @@ const ContactoDetalle: React.FC = () => {
 
   const { user, csrfToken, checkSession } = useAuth();
   const puedeEditar = user?.rol === "admin" || user?.rol === "editor";
+  const puedeEliminar = user?.rol === "admin";
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const clave = ["admin-lead", leadId] as const;
 
@@ -111,9 +132,10 @@ const ContactoDetalle: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error401]);
 
-  /** Actualiza la ficha en caché y marca el listado para recargar */
+  /** Actualiza la ficha en caché, recarga el historial (el servidor acaba de anotar el cambio) y marca el listado */
   const aplicarLead = (lead: Lead) => {
     queryClient.setQueryData<LeadFichaData>(clave, (prev) => (prev ? { ...prev, lead } : prev));
+    queryClient.invalidateQueries({ queryKey: clave });
     queryClient.invalidateQueries({ queryKey: ["admin-leads"] });
   };
 
@@ -190,6 +212,32 @@ const ContactoDetalle: React.FC = () => {
     },
   });
 
+  // ── Eliminar (solo admin; el servidor lo vuelve a comprobar) ───────────────
+  const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
+  const borrar = useMutation({
+    mutationFn: () => {
+      if (!csrfToken) throw new ErrorApi("No se pudo validar tu sesión. Recarga la página.", 403);
+      return eliminarLead(leadId, csrfToken);
+    },
+    onSuccess: () => {
+      toast.success("Contacto eliminado");
+      queryClient.invalidateQueries({ queryKey: ["admin-leads"] });
+      navigate(volver, { replace: true });
+      queryClient.removeQueries({ queryKey: clave });
+    },
+    onError: (error) => {
+      setConfirmandoBorrado(false);
+      if (error instanceof ErrorApi && error.status === 401) return void sesionVencida();
+      if (error instanceof ErrorApi && error.status === 404) {
+        toast.info("Este contacto ya no existe");
+        queryClient.invalidateQueries({ queryKey: ["admin-leads"] });
+        navigate(volver, { replace: true });
+        return;
+      }
+      toast.error("No se pudo eliminar el contacto", { description: mensajeError(error) });
+    },
+  });
+
   // ── Estados de la página ───────────────────────────────────────────────────
   const noEncontrado = !idValido || (ficha.error instanceof ErrorApi && ficha.error.status === 404);
 
@@ -253,7 +301,7 @@ const ContactoDetalle: React.FC = () => {
     );
   }
 
-  const { notas, hoy } = ficha.data;
+  const { notas, historial, hoy } = ficha.data;
   const situacion = situacionAccion(lead, hoy);
   const asignables: UsuarioResumen[] = (usuarios.data ?? []).filter((u) => u.rol === "admin" || u.rol === "editor");
   const responsableFueraDeLista = lead.responsable_id !== null && !asignables.some((u) => u.id === lead.responsable_id);
@@ -282,6 +330,18 @@ const ContactoDetalle: React.FC = () => {
             </Badge>
             {situacion === "vencida" && <Badge className="bg-rose-600 hover:bg-rose-600 text-white text-xs">Acción vencida</Badge>}
             {situacion === "hoy" && <Badge className="bg-amber-500 hover:bg-amber-500 text-white text-xs">Acción para hoy</Badge>}
+            {puedeEliminar && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setConfirmandoBorrado(true)}
+                className="h-6 px-2 text-xs text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
+              >
+                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                Eliminar contacto
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -386,6 +446,34 @@ const ContactoDetalle: React.FC = () => {
                     </li>
                   ))}
                 </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Historial */}
+          <Card className="shadow-sm">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base text-slate-800 flex items-center gap-2">
+                <History className="h-4 w-4 text-[#2b358e]" />
+                Historial de cambios
+                <Badge variant="secondary" className="text-xs">{historial.length}</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {historial.length === 0 ? (
+                <p className="text-sm text-muted-foreground italic">Todavía no hay cambios registrados.</p>
+              ) : (
+                <ol className="space-y-3 border-l border-slate-200 pl-4" aria-label="Historial de cambios">
+                  {historial.map((h) => (
+                    <li key={h.id} className="relative text-sm text-slate-700">
+                      <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-[#2b358e]" aria-hidden="true" />
+                      <p className="break-words">
+                        <span className="font-medium text-slate-800">{h.autor ?? "Usuario eliminado"}</span> {describirCambio(h)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{formatearFechaLead(h.creado_en)}</p>
+                    </li>
+                  ))}
+                </ol>
               )}
             </CardContent>
           </Card>
@@ -518,6 +606,30 @@ const ContactoDetalle: React.FC = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Confirmación de borrado */}
+      <AlertDialog open={confirmandoBorrado} onOpenChange={(abierto) => !borrar.isPending && setConfirmandoBorrado(abierto)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar a {lead.nombre}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se borrarán el contacto, sus {notas.length} {notas.length === 1 ? "nota" : "notas"} y su historial de cambios.
+              Esta acción no se puede deshacer. Si tiene cotizaciones asociadas, no se podrá eliminar.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={borrar.isPending}>Cancelar</AlertDialogCancel>
+            <Button
+              type="button"
+              disabled={borrar.isPending}
+              onClick={() => borrar.mutate()}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {borrar.isPending ? "Eliminando..." : "Sí, eliminar"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

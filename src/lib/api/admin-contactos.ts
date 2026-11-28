@@ -4,6 +4,7 @@ import type {
   LeadFichaResponse,
   LeadNota,
   LeadPatch,
+  LeadEliminadoResponse,
   LeadResponse,
   LeadsFiltros,
   LeadsListData,
@@ -71,6 +72,22 @@ export async function actualizarLead(id: number, cambios: LeadPatch, csrfToken: 
     throw new ErrorApi(json?.message || `Error del servidor (${respuesta.status}).`, respuesta.status, json?.errors);
   }
   return json.data.lead;
+}
+
+export async function eliminarLead(id: number, csrfToken: string): Promise<void> {
+  if (usarMock()) {
+    const { mockEliminarLead } = await import("@/lib/api/admin-contactos.mock");
+    return mockEliminarLead(id);
+  }
+  const respuesta = await fetch(`${API_LEADS}?id=${id}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { "X-CSRF-Token": csrfToken },
+  });
+  const json = await leerJson<LeadEliminadoResponse>(respuesta);
+  if (!respuesta.ok || !json?.success) {
+    throw new ErrorApi(json?.message || `Error del servidor (${respuesta.status}).`, respuesta.status, json?.errors);
+  }
 }
 
 export async function listarUsuarios(): Promise<UsuarioResumen[]> {
