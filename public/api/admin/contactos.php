@@ -11,13 +11,16 @@ declare(strict_types=1);
  *                    por_pagina (10 | 25 | 50 | 100; 25 por defecto).
  *                    data: { leads, total, pagina, por_pagina, paginas, hoy, por_estado, acciones }
  *                    total = leads que cumplen los filtros; por_estado y acciones = conteos de toda la base.
- * GET ?id=N        → ficha de un lead con sus notas (admin, editor, viewer). data: { lead, notas, hoy }
+ * GET ?id=N        → ficha de un lead con sus notas e historial (admin, editor, viewer).
+ *                    data: { lead, notas, historial, hoy } (notas e historial, del más reciente al más antiguo)
  * PATCH ?id=N      → cambios del lead (admin, editor). Exige X-CSRF-Token. Cuerpo: cualquier subconjunto de
  *                    { estado, responsable_id, proxima_accion, proxima_accion_fecha } (la próxima acción,
  *                    texto y fecha juntos). Cada campo que cambia queda en leads_historial. data: { lead }
+ * DELETE ?id=N     → elimina el lead con sus notas e historial (SOLO admin). Exige X-CSRF-Token.
+ *                    Si el lead tiene cotizaciones responde 409 y no borra nada (FK RESTRICT).
  *
  * 400 → validación (errors por campo) · 401/403 → sesión, rol o CSRF · 404 → lead
- * 405 → método · 500/503 → error de BD
+ * 405 → método · 409 → el lead tiene cotizaciones · 500/503 → error de BD
  */
 
 require_once __DIR__ . '/../config/cors.php';
@@ -28,14 +31,16 @@ require_once __DIR__ . '/../config/leads.php';
 
 $metodo = $_SERVER['REQUEST_METHOD'];
 
-if ($metodo !== 'GET' && $metodo !== 'PATCH') {
-    json_response(false, 'Método no permitido. Usa GET o PATCH.', httpCode: 405);
+if (!in_array($metodo, ['GET', 'PATCH', 'DELETE'], true)) {
+    json_response(false, 'Método no permitido. Usa GET, PATCH o DELETE.', httpCode: 405);
 }
 
-// Autenticación y rol antes de cualquier acceso a datos
-$usuario = $metodo === 'GET'
-    ? require_auth(['admin', 'editor', 'viewer'])
-    : require_auth(['admin', 'editor']);
+// Autenticación y rol antes de cualquier acceso a datos (borrar: solo admin)
+$usuario = match ($metodo) {
+    'GET'    => require_auth(['admin', 'editor', 'viewer']),
+    'PATCH'  => require_auth(['admin', 'editor']),
+    'DELETE' => require_auth(['admin']),
+};
 
 /** Lee y valida ?id=; null si no viene */
 function leads_id_de_query(): ?int
@@ -86,7 +91,22 @@ try {
             $stmt->execute(['id' => $id]);
             $notas = array_map('nota_desde_fila', $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-            json_response(true, 'Lead obtenido correctamente.', ['lead' => $lead, 'notas' => $notas, 'hoy' => $hoy]);
+            $stmt = $pdo->prepare(
+                'SELECT h.id, h.campo, h.valor_anterior, h.valor_nuevo, h.creado_en, h.usuario_id, u.nombre AS autor
+                 FROM leads_historial h
+                 LEFT JOIN usuarios u ON u.id = h.usuario_id
+                 WHERE h.lead_id = :id
+                 ORDER BY h.creado_en DESC, h.id DESC'
+            );
+            $stmt->execute(['id' => $id]);
+            $historial = array_map('historial_desde_fila', $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+            json_response(true, 'Lead obtenido correctamente.', [
+                'lead'      => $lead,
+                'notas'     => $notas,
+                'historial' => $historial,
+                'hoy'       => $hoy,
+            ]);
         }
 
         // ── Listado ──────────────────────────────────────────────────────────
@@ -148,11 +168,51 @@ try {
         ]);
     }
 
-    // ── PATCH ────────────────────────────────────────────────────────────────
+    // ── PATCH y DELETE ───────────────────────────────────────────────────────
     if (!validate_csrf_token()) {
         json_response(false, 'Token CSRF inválido o ausente.', httpCode: 403);
     }
 
+    // ── DELETE ───────────────────────────────────────────────────────────────
+    if ($metodo === 'DELETE') {
+        $id = leads_id_de_query();
+        if ($id === null) {
+            json_response(false, 'Lead no encontrado.', httpCode: 404);
+        }
+
+        $pdo = get_db_connection();
+        $lead = leads_buscar($pdo, $id);
+        if ($lead === null) {
+            json_response(false, 'Lead no encontrado.', httpCode: 404);
+        }
+
+        try {
+            // Las notas y el historial se van con el lead (ON DELETE CASCADE); las cotizaciones lo impiden (RESTRICT)
+            $pdo->prepare('DELETE FROM contactos_leads WHERE id = :id')->execute(['id' => $id]);
+        } catch (PDOException $e) {
+            // 1451 = fila referenciada por otra tabla (cotizaciones)
+            if ((int) ($e->errorInfo[1] ?? 0) === 1451) {
+                json_response(
+                    false,
+                    'Este contacto tiene cotizaciones asociadas y no se puede eliminar.',
+                    httpCode: 409
+                );
+            }
+            throw $e;
+        }
+
+        // Rastro mínimo: el historial del lead se elimina con él
+        error_log(sprintf(
+            '[G-Calls Admin Contactos] Lead eliminado: id=%d nombre="%s" por usuario id=%d',
+            $id,
+            str_replace(["\r", "\n"], ' ', (string) $lead['nombre']),
+            (int) $usuario['id']
+        ));
+
+        json_response(true, 'Contacto eliminado.');
+    }
+
+    // ── PATCH ────────────────────────────────────────────────────────────────
     $id = leads_id_de_query();
     if ($id === null) {
         json_response(false, 'Lead no encontrado.', httpCode: 404);
