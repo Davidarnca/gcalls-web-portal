@@ -2,6 +2,7 @@ import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { listarLeads } from "@/lib/api/admin-contactos";
+import { listarCotizaciones } from "@/lib/api/admin-cotizaciones";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,6 +48,51 @@ const TarjetaContactos: React.FC = () => {
                   </Link>
                 )}
               </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="text-2xl font-bold text-slate-400">--</div>
+            <p className="text-xs text-muted-foreground mt-1">No se pudo cargar el resumen</p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+/** Resumen real de cotizaciones: total, borradores, enviadas vigentes, vencidas y aceptadas */
+const TarjetaCotizaciones: React.FC = () => {
+  const resumen = useQuery({
+    queryKey: ["admin-cotizaciones", { resumen: true }],
+    queryFn: () => listarCotizaciones({}),
+    retry: false,
+  });
+  const c = resumen.data?.conteos;
+  const total = c ? Object.values(c).reduce((a, b) => a + b, 0) : null;
+
+  return (
+    <Card className="border-t-4 border-t-[#e84e1b] shadow-sm">
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-medium text-slate-600">Cotizaciones</CardTitle>
+        <FileText className="h-4 w-4 text-[#e84e1b]" />
+      </CardHeader>
+      <CardContent>
+        {resumen.isPending ? (
+          <div className="h-8 w-16 rounded bg-slate-100 animate-pulse" aria-label="Cargando resumen de cotizaciones" />
+        ) : c && total !== null ? (
+          <>
+            <Link to="/admin/cotizaciones" className="text-2xl font-bold text-slate-800 hover:underline">
+              {total}
+            </Link>
+            <p className="text-xs text-muted-foreground mt-1">
+              {c.borrador} en borrador · {c.enviada} {c.enviada === 1 ? "enviada vigente" : "enviadas vigentes"} · {c.aceptada}{" "}
+              {c.aceptada === 1 ? "aceptada" : "aceptadas"}
+            </p>
+            {c.vencida > 0 && (
+              <Link to="/admin/cotizaciones?estado=vencida" className="mt-2 inline-block text-xs font-medium text-amber-700 hover:underline">
+                {c.vencida} {c.vencida === 1 ? "vencida sin respuesta" : "vencidas sin respuesta"}
+              </Link>
             )}
           </>
         ) : (
@@ -111,16 +157,7 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="border-t-4 border-t-[#e84e1b] shadow-sm">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-slate-600">Cotizaciones</CardTitle>
-              <FileText className="h-4 w-4 text-[#e84e1b]" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-slate-400">--</div>
-              <p className="text-xs text-muted-foreground mt-1">Próximamente</p>
-            </CardContent>
-          </Card>
+          <TarjetaCotizaciones />
         </div>
       </div>
     </div>

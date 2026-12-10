@@ -1,10 +1,17 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Cotizacion, CotizacionInput } from "@/types/api";
+import type { Cotizacion, CotizacionEstadoDestino, CotizacionInput } from "@/types/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { crearCotizacion, guardarCotizacion, obtenerCotizacion, urlPdfCotizacion } from "@/lib/api/admin-cotizaciones";
+import {
+  cambiarEstadoCotizacion,
+  crearCotizacion,
+  duplicarCotizacion,
+  guardarCotizacion,
+  obtenerCotizacion,
+  urlPdfCotizacion,
+} from "@/lib/api/admin-cotizaciones";
 import { obtenerLead } from "@/lib/api/admin-contactos";
 import { ErrorApi } from "@/lib/api/admin-servicios";
 import {
@@ -17,9 +24,21 @@ import {
   IVA_DEFECTO,
   VIGENCIA_DEFECTO,
   calcularTotales,
+  estadoVisible,
   formatearCOP,
+  formatearDia,
   leerNumero,
 } from "@/lib/cotizaciones";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,7 +47,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
-import { AlertCircle, ArrowLeft, Download, FileText, Lock, Plus, RefreshCw, Save, SearchX, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Copy, Download, FileText, Lock, Plus, RefreshCw, Save, SearchX, Send, Trash2, X } from "lucide-react";
 
 interface FormItem {
   descripcion: string;
@@ -164,6 +183,41 @@ const AdminCotizacionEditar: React.FC = () => {
     },
   });
 
+  const actualizarEnCache = (c: Cotizacion) => {
+    queryClient.setQueryData(["admin-cotizacion", c.id], (previo: unknown) => ({ ...(previo as object), cotizacion: c, lead }));
+    queryClient.invalidateQueries({ queryKey: ["admin-lead", c.lead_id] });
+    queryClient.invalidateQueries({ queryKey: ["admin-cotizaciones"] });
+  };
+
+  const [confirmar, setConfirmar] = useState<CotizacionEstadoDestino | null>(null);
+  const cambioEstado = useMutation({
+    mutationFn: (estado: CotizacionEstadoDestino) => cambiarEstadoCotizacion(cotizacionId, estado, csrfToken ?? ""),
+    onSuccess: (c) => {
+      actualizarEnCache(c);
+      setConfirmar(null);
+      toast.success(`${c.codigo}: ${ETIQUETA_ESTADO_COTIZACION[c.estado]}`);
+    },
+    onError: (error) => {
+      setConfirmar(null);
+      if (error instanceof ErrorApi && error.status === 401) return void sesionVencida();
+      toast.error("No se pudo cambiar el estado", { description: mensajeError(error) });
+      consultaCot.refetch();
+    },
+  });
+
+  const duplicar = useMutation({
+    mutationFn: () => duplicarCotizacion(cotizacionId, csrfToken ?? ""),
+    onSuccess: (c) => {
+      actualizarEnCache(c);
+      toast.success(`Se creó ${c.codigo} como borrador`, { description: "Es una copia: la original no cambia." });
+      navigate(`/admin/cotizaciones/${c.id}`);
+    },
+    onError: (error) => {
+      if (error instanceof ErrorApi && error.status === 401) return void sesionVencida();
+      toast.error("No se pudo duplicar", { description: mensajeError(error) });
+    },
+  });
+
   const enviar = handleSubmit((v) => {
     clearErrors();
     let hayError = false;
@@ -242,7 +296,11 @@ const AdminCotizacionEditar: React.FC = () => {
           </Button>
           <h1 className="text-2xl font-bold text-slate-800 flex flex-wrap items-center gap-3">
             {esNueva ? "Nueva cotización" : cotizacion?.codigo}
-            {cotizacion && <Badge variant="outline" className={ESTILO_ESTADO_COTIZACION[cotizacion.estado]}>{ETIQUETA_ESTADO_COTIZACION[cotizacion.estado]}</Badge>}
+            {cotizacion && (
+              <Badge variant="outline" className={ESTILO_ESTADO_COTIZACION[estadoVisible(cotizacion)]}>
+                {ETIQUETA_ESTADO_COTIZACION[estadoVisible(cotizacion)]}
+              </Badge>
+            )}
           </h1>
           <p className="text-sm text-muted-foreground">
             Para <span className="font-medium text-slate-700">{lead.nombre}</span>
@@ -273,12 +331,98 @@ const AdminCotizacionEditar: React.FC = () => {
         )}
       </div>
 
+      {cotizacion && (
+        <Card className="shadow-sm">
+          <CardContent className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-1 text-sm" aria-label="Estado de la cotización">
+              <div>
+                <dt className="text-xs text-muted-foreground">Enviada</dt>
+                <dd className="font-medium text-slate-800">{cotizacion.fecha_envio ? formatearDia(cotizacion.fecha_envio) : "Todavía no"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Válida hasta</dt>
+                <dd className={`font-medium ${cotizacion.vencida ? "text-amber-700" : "text-slate-800"}`}>
+                  {cotizacion.valida_hasta ? formatearDia(cotizacion.valida_hasta) : `${cotizacion.vigencia_dias} días desde el envío`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Elaborada por</dt>
+                <dd className="font-medium text-slate-800">{cotizacion.autor ?? "Usuario eliminado"}</dd>
+              </div>
+            </dl>
+            {puedeEditar && (
+              <div className="flex flex-wrap gap-2 md:justify-end">
+                {cotizacion.estado === "borrador" && (
+                  <Button
+                    size="sm"
+                    onClick={() => setConfirmar("enviada")}
+                    disabled={formState.isDirty || cambioEstado.isPending}
+                    title={formState.isDirty ? "Guarda los cambios primero" : undefined}
+                    className="bg-[#2b358e] hover:bg-[#2b358e]/90 text-white"
+                  >
+                    <Send className="h-4 w-4 mr-2" />Marcar como enviada
+                  </Button>
+                )}
+                {(cotizacion.estado === "enviada" || cotizacion.estado === "vencida") && (
+                  <>
+                    <Button size="sm" onClick={() => setConfirmar("aceptada")} disabled={cambioEstado.isPending} className="bg-[#0e7734] hover:bg-[#0e7734]/90 text-white">
+                      <Check className="h-4 w-4 mr-2" />Aceptada
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setConfirmar("rechazada")} disabled={cambioEstado.isPending} className="border-red-300 text-red-700 hover:bg-red-50">
+                      <X className="h-4 w-4 mr-2" />Rechazada
+                    </Button>
+                  </>
+                )}
+                <Button size="sm" variant="outline" onClick={() => duplicar.mutate()} disabled={duplicar.isPending || formState.isDirty}>
+                  <Copy className="h-4 w-4 mr-2" />{duplicar.isPending ? "Duplicando..." : "Duplicar como borrador"}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {cotizacion?.estado === "borrador" && puedeEditar && (
+        <p className="text-xs text-muted-foreground -mt-3">
+          Marca la cotización como enviada el mismo día en que se la envíes al cliente: la vigencia empieza a contar ese día.
+        </p>
+      )}
+
       {soloLectura && (
         <div className="flex items-center gap-2 rounded-md border bg-slate-50 p-3 text-sm text-slate-600" role="status">
           <Lock className="h-4 w-4 shrink-0" />
-          {!puedeEditar ? "Tu rol es de solo lectura: puedes consultar la cotización, no modificarla." : "Esta cotización ya no es un borrador y no se puede editar."}
+          {!puedeEditar
+            ? "Tu rol es de solo lectura: puedes consultar la cotización, no modificarla."
+            : "Esta cotización ya no es un borrador y no se puede editar. Para corregirla, duplícala como borrador."}
         </div>
       )}
+
+      <AlertDialog open={confirmar !== null} onOpenChange={(abierto) => !abierto && !cambioEstado.isPending && setConfirmar(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmar && `¿Marcar ${cotizacion?.codigo} como ${ETIQUETA_ESTADO_COTIZACION[confirmar].toLowerCase()}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmar === "enviada"
+                ? `La vigencia de ${cotizacion?.vigencia_dias} días empieza a contar hoy. Después ya no se podrá editar; si hay que corregirla, se duplica como borrador.`
+                : "Es definitivo: después no se podrá cambiar a otro estado."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cambioEstado.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={cambioEstado.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (confirmar) cambioEstado.mutate(confirmar);
+              }}
+            >
+              {cambioEstado.isPending ? "Guardando..." : "Confirmar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <form onSubmit={enviar} className="space-y-6" noValidate>
         <fieldset disabled={soloLectura} className="space-y-6 min-w-0">

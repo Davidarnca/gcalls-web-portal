@@ -1,4 +1,4 @@
-import type { CotizacionEstado, CotizacionItemInput } from "@/types/api";
+import type { CotizacionEstado, CotizacionFiltroEstado, CotizacionItemInput } from "@/types/api";
 
 /** Valores de ejemplo de la industria; se ajustan con los datos reales del cliente */
 export const IVA_DEFECTO = 19;
@@ -26,6 +26,33 @@ export const ESTILO_ESTADO_COTIZACION: Record<CotizacionEstado, string> = {
   aceptada: "bg-green-50 text-green-700 border-green-200",
   rechazada: "bg-red-50 text-red-700 border-red-200",
   vencida: "bg-amber-50 text-amber-700 border-amber-200",
+};
+
+/** Filtros del listado general, en el orden en que se muestran */
+export const FILTROS_ESTADO_COTIZACION: readonly CotizacionFiltroEstado[] = ["borrador", "enviada", "vencida", "aceptada", "rechazada"];
+
+export const ETIQUETA_FILTRO_COTIZACION: Record<CotizacionFiltroEstado, string> = {
+  borrador: "Borradores",
+  enviada: "Enviadas vigentes",
+  vencida: "Vencidas",
+  aceptada: "Aceptadas",
+  rechazada: "Rechazadas",
+};
+
+export const esFiltroEstadoCotizacion = (valor: string | null): valor is CotizacionFiltroEstado =>
+  valor !== null && (FILTROS_ESTADO_COTIZACION as readonly string[]).includes(valor);
+
+/** Estado tal como se muestra: "vencida" si la vigencia ya pasó */
+export const estadoVisible = (c: { estado: CotizacionEstado; vencida: boolean }): CotizacionEstado =>
+  c.vencida ? "vencida" : c.estado;
+
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** "2026-12-10" → "10 dic 2026" (sin pasar por Date: evita corrimientos de zona horaria) */
+export const formatearDia = (fecha: string | null): string => {
+  if (!fecha) return "";
+  const [a, m, d] = fecha.slice(0, 10).split("-").map(Number);
+  return a && m && d ? `${d} ${MESES[m - 1]} ${a}` : fecha;
 };
 
 const FORMATO_COP = new Intl.NumberFormat("es-CO", {

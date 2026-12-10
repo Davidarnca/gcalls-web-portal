@@ -154,7 +154,10 @@ final class CotizacionPdf extends FPDF
      */
     public function construir(array $cot, array $cliente, array $empresa): void
     {
-        $emision = new DateTimeImmutable((string) $cot['fecha_creacion']);
+        // La vigencia cuenta desde el envío. Un borrador sale con la fecha de hoy (se asume que se envía hoy);
+        // una cotización sin fecha de envío por datos antiguos usa su fecha de creación.
+        $base = $cot['fecha_envio'] ?? ($cot['estado'] === 'borrador' ? leads_hoy() : substr((string) $cot['fecha_creacion'], 0, 10));
+        $emision = new DateTimeImmutable((string) $base);
         $hasta = $emision->modify('+' . (int) $cot['vigencia_dias'] . ' days');
 
         $pieEmpresa = $empresa['razon_social'] . ($empresa['nit'] !== '' ? ' · NIT ' . $empresa['nit'] : '');

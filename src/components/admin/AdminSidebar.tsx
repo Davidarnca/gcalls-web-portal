@@ -16,7 +16,7 @@ const AdminSidebar: React.FC = () => {
     { name: "Contactos", icon: Users, to: "/admin/contactos" },
     { name: "Contenidos", icon: PenSquare, to: "/admin/contenidos" },
     { name: "Servicios", icon: Briefcase, to: "/admin/servicios" },
-    { name: "Cotizaciones", icon: FileText, disabled: true },
+    { name: "Cotizaciones", icon: FileText, to: "/admin/cotizaciones" },
   ];
 
   return (
