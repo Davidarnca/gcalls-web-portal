@@ -13,7 +13,13 @@ declare(strict_types=1);
  *   { items: [{ descripcion, cantidad, valor_unitario, subtotal }],
  *     descuento_porcentaje, iva_porcentaje, vigencia_dias, condiciones,
  *     subtotal, descuento, iva, total }
+ *
+ * Estados (H3 PR C): borrador → enviada → aceptada | rechazada. Al marcarla enviada se guarda
+ * `fecha_envio` (día de Bogotá) y la vigencia cuenta desde ese día. «Vencida» no se guarda: es una
+ * cotización enviada cuyo último día de vigencia (`valida_hasta`) ya pasó.
  */
+
+require_once __DIR__ . '/leads.php'; // leads_hoy(): fecha de Bogotá
 
 /** Igual al ENUM de cotizaciones.estado y a CotizacionEstado en src/types/api.ts */
 const COTIZACIONES_ESTADOS = ['borrador', 'enviada', 'aceptada', 'rechazada', 'vencida'];
@@ -24,6 +30,31 @@ const COTIZACION_DESCRIPCION_MAX = 200;
 const COTIZACION_CONDICIONES_MAX = 2000;
 const COTIZACION_VIGENCIA_MIN = 1;
 const COTIZACION_VIGENCIA_MAX = 365;
+
+/** Transiciones permitidas (PATCH ?id=). 'vencida' guardada solo podría venir de datos antiguos. */
+const COTIZACION_TRANSICIONES = [
+    'borrador' => ['enviada'],
+    'enviada'  => ['aceptada', 'rechazada'],
+    'vencida'  => ['aceptada', 'rechazada'],
+];
+
+/** Etiquetas legibles (historial y mensajes); iguales a ETIQUETA_ESTADO_COTIZACION en src/lib/cotizaciones.ts */
+const COTIZACION_ETIQUETAS = [
+    'borrador'  => 'Borrador',
+    'enviada'   => 'Enviada',
+    'aceptada'  => 'Aceptada',
+    'rechazada' => 'Rechazada',
+    'vencida'   => 'Vencida',
+];
+
+/** Filtros del listado general: 'enviada' = enviadas vigentes; 'vencida' = enviadas con la vigencia vencida */
+const COTIZACIONES_FILTROS_ESTADO = ['borrador', 'enviada', 'vencida', 'aceptada', 'rechazada'];
+const COTIZACIONES_POR_PAGINA = 25;
+const COTIZACIONES_BUSQUEDA_MAX = 100;
+
+/** Último día de vigencia en SQL (NULL si no se ha enviado) */
+const COTIZACION_SQL_VALIDA_HASTA =
+    "DATE_ADD(c.fecha_envio, INTERVAL CAST(JSON_UNQUOTE(JSON_EXTRACT(c.datos_json, '$.vigencia_dias')) AS UNSIGNED) DAY)";
 
 /** Valores por defecto cuando el cuerpo no trae el campo (IVA general de Colombia: 19 %) */
 const COTIZACION_IVA_DEFECTO = 19.0;
@@ -312,10 +343,40 @@ function cotizacion_siguiente_codigo(PDO $pdo, int $anio): string
 /** Columnas de una cotización con su autor */
 const COTIZACIONES_SQL_BASE = <<<SQL
     SELECT c.id, c.lead_id, c.usuario_id, u.nombre AS autor, c.codigo_cotizacion,
-           c.total, c.datos_json, c.estado, c.fecha_creacion, c.fecha_actualizacion
+           c.total, c.datos_json, c.estado, c.fecha_envio, c.fecha_creacion, c.fecha_actualizacion
     FROM cotizaciones c
     LEFT JOIN usuarios u ON u.id = c.usuario_id
     SQL;
+
+/** Último día de vigencia (Y-m-d) contado desde el envío; null si no se ha enviado */
+function cotizacion_valida_hasta(?string $fechaEnvio, int $vigenciaDias): ?string
+{
+    if ($fechaEnvio === null || $fechaEnvio === '') {
+        return null;
+    }
+    $fecha = DateTimeImmutable::createFromFormat('!Y-m-d', substr($fechaEnvio, 0, 10));
+    return $fecha === false ? null : $fecha->modify("+{$vigenciaDias} days")->format('Y-m-d');
+}
+
+/** Enviada con el último día de vigencia ya pasado (o 'vencida' guardada por datos antiguos) */
+function cotizacion_esta_vencida(string $estado, ?string $validaHasta, string $hoy): bool
+{
+    return $estado === 'vencida' || ($estado === 'enviada' && $validaHasta !== null && $validaHasta < $hoy);
+}
+
+/** Vigencia, fecha de envío y si está vencida, comunes al detalle y al resumen */
+function cotizacion_vigencia_desde_fila(array $fila, ?array $datos): array
+{
+    $vigencia = (int) (is_array($datos) ? ($datos['vigencia_dias'] ?? COTIZACION_VIGENCIA_DEFECTO) : COTIZACION_VIGENCIA_DEFECTO);
+    $fechaEnvio = isset($fila['fecha_envio']) && $fila['fecha_envio'] !== null ? substr((string) $fila['fecha_envio'], 0, 10) : null;
+    $validaHasta = cotizacion_valida_hasta($fechaEnvio, $vigencia);
+    return [
+        'vigencia_dias' => $vigencia,
+        'fecha_envio'   => $fechaEnvio,
+        'valida_hasta'  => $validaHasta,
+        'vencida'       => cotizacion_esta_vencida((string) $fila['estado'], $validaHasta, leads_hoy()),
+    ];
+}
 
 /** Fila de COTIZACIONES_SQL_BASE → contrato `Cotizacion` (src/types/api.ts) */
 function cotizacion_desde_fila(array $fila): array
@@ -344,7 +405,7 @@ function cotizacion_desde_fila(array $fila): array
         'items'                => $items,
         'descuento_porcentaje' => (float) ($datos['descuento_porcentaje'] ?? 0),
         'iva_porcentaje'       => (float) ($datos['iva_porcentaje'] ?? 0),
-        'vigencia_dias'        => (int) ($datos['vigencia_dias'] ?? COTIZACION_VIGENCIA_DEFECTO),
+        ...cotizacion_vigencia_desde_fila($fila, $datos),
         'condiciones'          => (string) ($datos['condiciones'] ?? ''),
         'subtotal'             => (float) ($datos['subtotal'] ?? 0),
         'descuento'            => (float) ($datos['descuento'] ?? 0),
@@ -362,12 +423,140 @@ function cotizacion_resumen_desde_fila(array $fila): array
 {
     $datos = json_decode((string) ($fila['datos_json'] ?? ''), true);
     return [
-        'id'            => (int) $fila['id'],
-        'codigo'        => $fila['codigo_cotizacion'],
-        'estado'        => $fila['estado'],
-        'total'         => (float) $fila['total'],
-        'vigencia_dias' => (int) (is_array($datos) ? ($datos['vigencia_dias'] ?? COTIZACION_VIGENCIA_DEFECTO) : COTIZACION_VIGENCIA_DEFECTO),
-        'autor'         => $fila['autor'],
+        'id'             => (int) $fila['id'],
+        'codigo'         => $fila['codigo_cotizacion'],
+        'estado'         => $fila['estado'],
+        'total'          => (float) $fila['total'],
+        ...cotizacion_vigencia_desde_fila($fila, is_array($datos) ? $datos : null),
+        'autor'          => $fila['autor'],
         'fecha_creacion' => $fila['fecha_creacion'],
     ];
+}
+
+/** Estado tal como lo ve el usuario: «Vencida» si la vigencia ya pasó */
+function cotizacion_etiqueta_efectiva(string $estado, bool $vencida): string
+{
+    return COTIZACION_ETIQUETAS[$vencida ? 'vencida' : $estado] ?? $estado;
+}
+
+/**
+ * Registra un movimiento de una cotización en el historial de su lead (se ve en la ficha).
+ *   campo 'cotizacion_nueva': anterior = código de origen si es una copia (si no, NULL), nuevo = código creado
+ *   campo 'cotizacion':       anterior/nuevo = "COT-AAAA-NNNNN: Estado"
+ */
+function cotizacion_registrar_historial(PDO $pdo, int $leadId, ?int $usuarioId, string $campo, ?string $anterior, string $nuevo): void
+{
+    $pdo->prepare(
+        'INSERT INTO leads_historial (lead_id, usuario_id, campo, valor_anterior, valor_nuevo)
+         VALUES (:lead, :usuario, :campo, :anterior, :nuevo)'
+    )->execute([
+        'lead'     => $leadId,
+        'usuario'  => $usuarioId,
+        'campo'    => $campo,
+        'anterior' => $anterior,
+        'nuevo'    => $nuevo,
+    ]);
+}
+
+/**
+ * Filtros del listado general (?estado=&q=&pagina=).
+ *
+ * @return array{0: array{estado: ?string, q: string, pagina: int}, 1: array<string, string>}
+ */
+function cotizaciones_leer_filtros(array $query): array
+{
+    $errores = [];
+    foreach (['estado', 'q', 'pagina'] as $clave) {
+        if (isset($query[$clave]) && !is_string($query[$clave])) {
+            $errores[$clave] = 'Valor no válido.';
+            unset($query[$clave]);
+        }
+    }
+
+    $estado = trim((string) ($query['estado'] ?? ''));
+    if ($estado === '') {
+        $estado = null;
+    } elseif (!in_array($estado, COTIZACIONES_FILTROS_ESTADO, true)) {
+        $errores['estado'] = 'Estado no válido.';
+        $estado = null;
+    }
+
+    $q = trim((string) ($query['q'] ?? ''));
+    if (mb_strlen($q) > COTIZACIONES_BUSQUEDA_MAX) {
+        $errores['q'] = 'La búsqueda admite máximo ' . COTIZACIONES_BUSQUEDA_MAX . ' caracteres.';
+    }
+
+    $pagina = filter_var($query['pagina'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
+    if ($pagina === false) {
+        $errores['pagina'] = 'Página no válida.';
+    }
+
+    return [['estado' => $estado, 'q' => $q, 'pagina' => is_int($pagina) ? $pagina : 1], $errores];
+}
+
+/** Condición SQL de cada filtro de estado (con el marcador de fecha indicado) */
+function cotizacion_condicion_estado(string $estado, string $marcadorHoy): string
+{
+    $valida = COTIZACION_SQL_VALIDA_HASTA;
+    return match ($estado) {
+        'enviada' => "(c.estado = 'enviada' AND ({$valida} IS NULL OR {$valida} >= {$marcadorHoy}))",
+        'vencida' => "(c.estado = 'vencida' OR (c.estado = 'enviada' AND {$valida} < {$marcadorHoy}))",
+        default   => "c.estado = '" . $estado . "'", // borrador | aceptada | rechazada (valores fijos de la lista)
+    };
+}
+
+/**
+ * WHERE del listado general. Los valores del usuario van siempre como parámetros.
+ *
+ * @return array{0: string, 1: array<string, string>}
+ */
+function cotizaciones_where(array $filtros, string $hoy): array
+{
+    $condiciones = [];
+    $params = [];
+
+    if ($filtros['estado'] !== null) {
+        $condiciones[] = cotizacion_condicion_estado($filtros['estado'], ':hoy');
+        if (in_array($filtros['estado'], ['enviada', 'vencida'], true)) {
+            $params['hoy'] = $hoy;
+        }
+    }
+
+    if ($filtros['q'] !== '') {
+        $patron = '%' . strtr($filtros['q'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $partes = [];
+        foreach (['c.codigo_cotizacion', 'l.nombre', 'l.empresa'] as $i => $columna) {
+            $partes[] = "{$columna} LIKE :q{$i} ESCAPE '!'";
+            $params["q{$i}"] = $patron;
+        }
+        $condiciones[] = '(' . implode(' OR ', $partes) . ')';
+    }
+
+    return [$condiciones === [] ? '' : ' WHERE ' . implode(' AND ', $condiciones), $params];
+}
+
+/**
+ * Conteo por estado (para las pestañas del listado y el Dashboard), sin filtros.
+ *
+ * @return array<string, int>
+ */
+function cotizaciones_conteos(PDO $pdo, string $hoy): array
+{
+    $columnas = [];
+    $params = [];
+    foreach (COTIZACIONES_FILTROS_ESTADO as $i => $estado) {
+        $columnas[] = 'COALESCE(SUM(' . cotizacion_condicion_estado($estado, ":hoy{$i}") . '), 0) AS ' . $estado;
+        if (in_array($estado, ['enviada', 'vencida'], true)) {
+            $params["hoy{$i}"] = $hoy;
+        }
+    }
+    $stmt = $pdo->prepare('SELECT ' . implode(', ', $columnas) . ' FROM cotizaciones c');
+    $stmt->execute($params);
+    $fila = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    $conteos = [];
+    foreach (COTIZACIONES_FILTROS_ESTADO as $estado) {
+        $conteos[$estado] = (int) ($fila[$estado] ?? 0);
+    }
+    return $conteos;
 }
