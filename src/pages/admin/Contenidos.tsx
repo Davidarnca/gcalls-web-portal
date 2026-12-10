@@ -34,6 +34,10 @@ const telefono = opcional(
 );
 
 const esquema = z.object({
+  razon_social: z.string().max(120, "Máximo 120 caracteres."),
+  nit: opcional(
+    z.string().regex(/^[0-9][0-9.]{4,15}(-[0-9])?$/, "Solo números y puntos, con el dígito de verificación tras un guion, ej. 900.123.456-7.")
+  ),
   email: opcional(z.string().max(180, "Máximo 180 caracteres.").email("No es un correo válido.")),
   telefono,
   telefono_secundario: telefono,
@@ -60,6 +64,14 @@ interface DefCampo {
 }
 
 const GRUPOS: { titulo: string; descripcion: string; campos: DefCampo[] }[] = [
+  {
+    titulo: "Datos de la empresa",
+    descripcion: "Aparecen en el encabezado del PDF de las cotizaciones.",
+    campos: [
+      { nombre: "razon_social", etiqueta: "Razón social", placeholder: "Ej. G-Calls S.A.S.", ayuda: "Si lo dejas vacío, el PDF usa «G-Calls S.A.S.»." },
+      { nombre: "nit", etiqueta: "NIT", placeholder: "Ej. 900.123.456-7", ayuda: "Si lo dejas vacío, el PDF no muestra NIT." },
+    ],
+  },
   {
     titulo: "Contacto",
     descripcion: "Aparece en el pie de página y en la página de Contactos.",

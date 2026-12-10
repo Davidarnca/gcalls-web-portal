@@ -213,6 +213,10 @@ export interface ContenidoIdentidad {
 }
 
 export interface ContenidoGlobal {
+  /** Para el PDF de cotizaciones; vacío = "G-Calls S.A.S." */
+  razon_social: string;
+  /** Ej. 900.123.456-7; vacío = no se imprime */
+  nit: string;
   email: string;
   telefono: string;
   telefono_secundario: string;

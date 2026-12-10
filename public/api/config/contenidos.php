@@ -42,6 +42,9 @@ function contenidos_schema(): array
 {
     return [
         'global' => [
+            // Razón social y NIT: encabezado y pie del PDF de cotizaciones (vacíos = no se imprimen)
+            'razon_social'        => ['tipo' => 'texto',      'max' => 120, 'etiqueta' => 'Razón social'],
+            'nit'                 => ['tipo' => 'nit',        'max' => 20,  'etiqueta' => 'NIT'],
             'email'               => ['tipo' => 'email',      'max' => 180, 'etiqueta' => 'Correo de contacto'],
             'telefono'            => ['tipo' => 'telefono',   'max' => 30,  'etiqueta' => 'Teléfono principal'],
             'telefono_secundario' => ['tipo' => 'telefono',   'max' => 30,  'etiqueta' => 'Teléfono secundario'],
@@ -335,6 +338,13 @@ function validar_valor(array $regla, mixed $valor): array
         case 'telefono':
             if (!preg_match('/^\+?[0-9 ()\-]{7,30}( ?(ext\.?|extensión) ?[0-9]{1,6})?$/iu', $valor)) {
                 return ['', 'usa solo números, espacios, +, - y paréntesis.'];
+            }
+            break;
+
+        case 'nit':
+            // Ej.: 900.123.456-7 o 900123456-7 (dígitos y puntos; dígito de verificación opcional)
+            if (!preg_match('/^[0-9][0-9.]{4,15}(-[0-9])?$/', $valor)) {
+                return ['', 'escribe solo números y puntos, con el dígito de verificación tras un guion, ej. 900.123.456-7.'];
             }
             break;
 
