@@ -4,7 +4,7 @@ import { useFieldArray, useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Cotizacion, CotizacionInput } from "@/types/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { crearCotizacion, guardarCotizacion, obtenerCotizacion } from "@/lib/api/admin-cotizaciones";
+import { crearCotizacion, guardarCotizacion, obtenerCotizacion, urlPdfCotizacion } from "@/lib/api/admin-cotizaciones";
 import { obtenerLead } from "@/lib/api/admin-contactos";
 import { ErrorApi } from "@/lib/api/admin-servicios";
 import {
@@ -28,7 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/sonner";
-import { AlertCircle, ArrowLeft, Lock, Plus, RefreshCw, Save, SearchX, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Download, FileText, Lock, Plus, RefreshCw, Save, SearchX, Trash2 } from "lucide-react";
 
 interface FormItem {
   descripcion: string;
@@ -249,6 +249,28 @@ const AdminCotizacionEditar: React.FC = () => {
             {lead.empresa ? ` · ${lead.empresa}` : ""}
           </p>
         </div>
+        {cotizacion && (
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex gap-2">
+              {formState.isDirty ? (
+                <>
+                  <Button variant="outline" size="sm" disabled><FileText className="h-4 w-4 mr-2" />Ver PDF</Button>
+                  <Button variant="outline" size="sm" disabled><Download className="h-4 w-4 mr-2" />Descargar PDF</Button>
+                </>
+              ) : (
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <a href={urlPdfCotizacion(cotizacion.id)} target="_blank" rel="noopener noreferrer"><FileText className="h-4 w-4 mr-2" />Ver PDF</a>
+                  </Button>
+                  <Button asChild variant="outline" size="sm">
+                    <a href={urlPdfCotizacion(cotizacion.id, true)}><Download className="h-4 w-4 mr-2" />Descargar PDF</a>
+                  </Button>
+                </>
+              )}
+            </div>
+            {formState.isDirty && <p className="text-xs text-muted-foreground">Guarda los cambios para generar el PDF.</p>}
+          </div>
+        )}
       </div>
 
       {soloLectura && (
