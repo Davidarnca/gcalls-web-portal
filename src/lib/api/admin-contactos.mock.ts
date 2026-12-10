@@ -237,6 +237,7 @@ export const mockObtenerLead = async (id: number): Promise<LeadFichaData> => {
     lead: { ...lead },
     notas: [...(MOCK_NOTAS[id] ?? [])],
     historial: [...(MOCK_HISTORIAL[id] ?? [])],
+    cotizaciones: [],
     hoy: hoyMock(),
   };
 };

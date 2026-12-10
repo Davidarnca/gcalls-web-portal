@@ -175,6 +175,9 @@ CREATE TABLE IF NOT EXISTS cotizaciones (
   -- Generado en la capa de aplicacion (API) antes de insertar
   codigo_cotizacion VARCHAR(50)       NOT NULL                COMMENT 'Codigo unico y legible de la cotizacion -- ej: COT-2024-00001',
 
+  -- Quien elaboro la cotizacion (H3 -- migrations/2026-12-10_h3_cotizaciones.sql)
+  usuario_id        INT UNSIGNED      NULL DEFAULT NULL       COMMENT 'Usuario que elaboro la cotizacion (FK a usuarios.id); NULL si ya no existe',
+
   -- Total en pesos colombianos (COP). DECIMAL(15,2) soporta hasta ~999 billones
   total             DECIMAL(15, 2)    NOT NULL DEFAULT 0.00   COMMENT 'Valor total de la cotizacion en COP',
 
@@ -191,6 +194,7 @@ CREATE TABLE IF NOT EXISTS cotizaciones (
                     ) NOT NULL DEFAULT 'borrador'             COMMENT 'Estado: borrador, enviada, aceptada, rechazada, vencida',
 
   fecha_creacion    DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Timestamp de creacion de la cotizacion',
+  fecha_actualizacion DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Ultima modificacion de la cotizacion',
 
   -- Clave primaria
   PRIMARY KEY (id),
@@ -203,6 +207,14 @@ CREATE TABLE IF NOT EXISTS cotizaciones (
     FOREIGN KEY (lead_id)
     REFERENCES contactos_leads (id)
     ON DELETE RESTRICT
+    ON UPDATE CASCADE,
+
+  -- Si se elimina el usuario autor, la cotizacion se conserva sin autor (H3)
+  KEY idx_cotizaciones_usuario (usuario_id),
+  CONSTRAINT fk_cotizaciones_usuario
+    FOREIGN KEY (usuario_id)
+    REFERENCES usuarios (id)
+    ON DELETE SET NULL
     ON UPDATE CASCADE
 
 ) ENGINE=InnoDB
