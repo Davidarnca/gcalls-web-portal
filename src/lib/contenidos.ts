@@ -23,6 +23,8 @@ import type {
  * El horario es el que mostraba la página de Contactos: pendiente de confirmar con el cliente.
  */
 export const CONTENIDO_GLOBAL_DEFAULT: ContenidoGlobal = {
+  razon_social: "",
+  nit: "",
   email: "contacto@gcallssas.com",
   telefono: "",
   telefono_secundario: "",

@@ -8,6 +8,11 @@ import type {
 import { ErrorApi } from "@/lib/api/admin-servicios";
 
 const API_COTIZACIONES = "/api/admin/cotizaciones.php";
+const API_PDF = "/api/admin/cotizaciones-pdf.php";
+
+/** Enlace al PDF (la sesión viaja en la cookie): en el navegador o como descarga */
+export const urlPdfCotizacion = (id: number, descargar = false): string =>
+  `${API_PDF}?id=${id}${descargar ? "&descargar=1" : ""}`;
 
 async function leerJson<T>(respuesta: Response): Promise<T | null> {
   try {
