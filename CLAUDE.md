@@ -16,7 +16,8 @@ para la etapa Automation 2.0 y no se tocan en este ciclo.
   @tanstack/react-query, react-hook-form + zod, date-fns, lucide-react, sonner, recharts.
   Proyecto originado en Lovable (`lovable-tagger` en dev).
 - **Backend:** PHP nativo, sin framework, sin Composer. **Mínimo PHP 8.1** (`json_response(): never`).
-  PDO + pdo_mysql con `EMULATE_PREPARES = false`, `declare(strict_types=1)` en todo archivo.
+  PDO + pdo_mysql con `EMULATE_PREPARES = false`, `declare(strict_types=1)` en todo archivo (salvo código de terceros).
+  PDF: **FPDF 1.9** incluido en `public/api/lib/fpdf/` (copia exacta, sin Composer; ver su `LEEME.md`; no editar `fpdf.php`).
 - **Base de datos:** MySQL `gcalls_db`, utf8mb4_unicode_ci. DDL completo en `schema.sql`;
   cambios posteriores en `migrations/` (idempotentes, sin DROP).
   Tablas: `usuarios` (sin columna `activo`), `servicios` (slug, contenido_json, activo),
@@ -87,10 +88,12 @@ public/api/
   config/helpers.php           # json_response(), get_json_input() — mantener pequeño
   config/auth.php              # start_secure_session, check_auth, require_auth, validate_csrf_token, destroy_session
   config/cors.php              # Lista blanca de orígenes + X-CSRF-Token
-  config/contenidos.php        # CMS: esquema de secciones (global, inicio, identidad, equipo, quienes_somos, decalogo, mercados, que_gestionamos), validar_contenido()
+  config/contenidos.php        # CMS: esquema de secciones (global con razón social y NIT, inicio, identidad, equipo, quienes_somos, decalogo, mercados, que_gestionamos), validar_contenido()
   config/servicios.php         # Íconos y temas permitidos, validar_servicio_patch(), servicio_desde_fila()
   config/leads.php             # CRM: estados (y abiertos), filtros, lead_desde_fila(), nota_desde_fila(), historial_desde_fila(), validaciones, leads_hoy()
   config/cotizaciones.php      # Cotizaciones: validación, cálculo en centavos (cotizacion_calcular), código COT-AAAA-NNNNN, mapeadores
+  config/cotizaciones-pdf.php  # PDF con FPDF: clase CotizacionPdf, cotizacion_pdf_empresa() (CMS global + logo de identidad), formato de pesos y fechas
+  lib/fpdf/                    # FPDF 1.9 de terceros (fpdf.php, fuentes Helvetica, licencia) + logo-gcalls.jpg (logo por defecto del PDF)
   config/medios.php            # Usos de imagen, validación, regeneración con GD, medio_ruta(), medio_enviar()
   auth/{login,logout,me}.php
   contactos.php                # POST público del formulario
@@ -100,6 +103,7 @@ public/api/
   marca.php                    # GET ?tipo=favicon|compartir: imagen de Identidad o la de public/ (index.html)
   admin/contactos.php          # GET listado o ?id= ficha con notas e historial (admin, editor, viewer) / PATCH ?id= estado, responsable, próxima acción con CSRF (admin, editor) / DELETE ?id= con CSRF (solo admin; 409 con cotizaciones)
   admin/cotizaciones.php       # GET ?id= (admin, editor, viewer) / POST ?lead= crea borrador / PUT ?id= edita solo borradores (409 si no); POST y PUT con CSRF (admin, editor)
+  admin/cotizaciones-pdf.php   # GET ?id= PDF inline (o ?descargar=1 como adjunto) para admin, editor y viewer; errores en JSON
   admin/contactos-notas.php    # POST ?lead= nota con CSRF (admin, editor); autor = usuario de la sesión
   admin/usuarios.php           # GET id, nombre y rol de los usuarios (para elegir responsable); nunca correo ni hash
   admin/contenidos.php         # GET (admin, editor, viewer) / PUT con CSRF (admin, editor) ?seccion=
@@ -177,9 +181,17 @@ panel solo muestra una vista previa (`lib/cotizaciones.ts`) y el cliente no pued
 (`uq_cotizaciones_codigo`), sin tabla de secuencia. Se crea siempre en `borrador` y **solo un borrador se edita** (PUT
 en otro estado → 409). Viewer solo consulta. Los valores por defecto (IVA 19 %, 30 días, texto de condiciones: 50 %
 anticipo / 50 % contra entrega) son **ejemplos de la industria** hasta tener los datos reales del cliente. No hay borrado de
-cotizaciones. Pendiente: PDF con FPDF (PR B), estados e historial (PR C). **Decisión (10/12):** el PDF se genera en el
-servidor con FPDF (archivo único incluido en el repo, sin Composer); el encabezado leerá la sección CMS `global` e
-`identidad`, y se añadirá el campo NIT a `global` (hoy no existe en ningún sitio).
+cotizaciones. Pendiente: estados e historial (PR C).
+
+**PDF de cotizaciones (H3, PR B):** `GET /api/admin/cotizaciones-pdf.php?id=` (botones «Ver PDF» y «Descargar PDF» en la
+cotización, deshabilitados si hay cambios sin guardar: el PDF refleja lo guardado). Carta, Helvetica, colores del panel.
+Encabezado: logo de Identidad (si no hay, `lib/fpdf/logo-gcalls.jpg`; FPDF no lee SVG), razón social (vacía = «G-Calls
+S.A.S.»), NIT, dirección + ciudad, teléfonos y correo de la sección `global` (vacío = no se imprime; correo nunca
+guardado = `contacto@gcallssas.com`, como el sitio). Luego cliente, tabla de conceptos (la cabecera se repite en cada
+página), totales, condiciones y pie con razón social, NIT, código y «Página N de M». Las fuentes de FPDF solo cubren
+Windows-1252: tildes, ñ, «» y € bien; emojis u otros alfabetos salen como «?». **Los logos subidos son WebP con
+transparencia:** FPDF los pasaría a JPEG con fondo negro, así que `CotizacionPdf::_parsewebp()` los aplana sobre blanco
+(no editar `fpdf.php`). NIT en el CMS: tipo `nit` (`^[0-9][0-9.]{4,15}(-[0-9])?$`, ej. 900.123.456-7).
 
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
@@ -269,19 +281,20 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1a CMS esencial | PR #2 contenidos globales (contacto, horario, redes, WhatsApp) · PR #3 servicios (plantilla única, edición, publicar/ocultar, selector en formulario) · PR #4 Inicio (banner y tarjetas) · PR #6 imágenes (identidad, banner, servicios) | ✅ Cerrado (#2–#6 fusionados, 22–23/11) |
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
-| H3 Cotizaciones/PDF | PR A: migración, API y editor de cotizaciones (borrador) en la ficha · PR B: PDF con FPDF + NIT en CMS · PR C: estados e historial, quitar «PRÓXIMAMENTE» | En curso: PR A en revisión |
+| H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha (fusionado 10/12) · PR B: PDF con FPDF + razón social y NIT en CMS (en revisión) · PR C: estados e historial, quitar «PRÓXIMAMENTE» | En curso |
 | H4 Calidad y producción | ~~PHP 8.3 en el hosting~~ (hecho 23/11) · BD y `.env` en el hosting, SMTP PHP, rate limiting, antispam, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | Pendiente |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
-Migración H3 (`migrations/2026-12-10_h3_cotizaciones.sql`): `usuario_id` y `fecha_actualizacion` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **pendiente de correr en la BD local** (respaldar antes).
+Migración H3 (`migrations/2026-12-10_h3_cotizaciones.sql`): `usuario_id` y `fecha_actualizacion` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 28/11** (MySQL 26.7.0).
 La BD local tiene GTID: respaldar con `mysqldump ... --single-transaction --set-gtid-purged=OFF` (sin eso, restaurar en el mismo servidor falla).
 Producción (verificado 23/11, PHP 8.3): sin BD ni `.env` aún; la API responde 503 controlado ("No se pudo conectar
 con la base de datos"); `marca.php` entrega favicon e imagen al compartir por defecto.
 
 Pendientes menores detectados:
-- Datos reales del cliente por cargar desde el panel (correo, teléfonos, dirección, horario, redes).
+- Datos reales del cliente por cargar desde el panel (razón social, NIT, correo, teléfonos, dirección, horario, redes).
+- Cotizaciones: IVA 19 %, vigencia 30 días y texto de condiciones son ejemplos; ajustar con los valores reales del cliente.
 - Placeholder del login muestra el correo real del admin.
 - Barra lateral del panel oculta en móvil (`hidden md:flex`): sin navegación en pantallas pequeñas.
 - Etiqueta "PRÓXIMAMENTE" desbordada en la barra lateral; Dashboard con un segundo botón "Cerrar sesión".
