@@ -12,7 +12,7 @@ declare(strict_types=1);
  *                    data: { leads, total, pagina, por_pagina, paginas, hoy, por_estado, acciones }
  *                    total = leads que cumplen los filtros; por_estado y acciones = conteos de toda la base.
  * GET ?id=N        → ficha de un lead con sus notas e historial (admin, editor, viewer).
- *                    data: { lead, notas, historial, hoy } (notas e historial, del más reciente al más antiguo)
+ *                    data: { lead, notas, historial, cotizaciones, hoy } (del más reciente al más antiguo)
  * PATCH ?id=N      → cambios del lead (admin, editor). Exige X-CSRF-Token. Cuerpo: cualquier subconjunto de
  *                    { estado, responsable_id, proxima_accion, proxima_accion_fecha } (la próxima acción,
  *                    texto y fecha juntos). Cada campo que cambia queda en leads_historial. data: { lead }
@@ -28,6 +28,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/helpers.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/leads.php';
+require_once __DIR__ . '/../config/cotizaciones.php';
 
 $metodo = $_SERVER['REQUEST_METHOD'];
 
@@ -101,11 +102,18 @@ try {
             $stmt->execute(['id' => $id]);
             $historial = array_map('historial_desde_fila', $stmt->fetchAll(PDO::FETCH_ASSOC));
 
+            $stmt = $pdo->prepare(
+                COTIZACIONES_SQL_BASE . ' WHERE c.lead_id = :id ORDER BY c.fecha_creacion DESC, c.id DESC'
+            );
+            $stmt->execute(['id' => $id]);
+            $cotizaciones = array_map('cotizacion_resumen_desde_fila', $stmt->fetchAll(PDO::FETCH_ASSOC));
+
             json_response(true, 'Lead obtenido correctamente.', [
-                'lead'      => $lead,
-                'notas'     => $notas,
-                'historial' => $historial,
-                'hoy'       => $hoy,
+                'lead'         => $lead,
+                'notas'        => $notas,
+                'historial'    => $historial,
+                'cotizaciones' => $cotizaciones,
+                'hoy'          => $hoy,
             ]);
         }
 
