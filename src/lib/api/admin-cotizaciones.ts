@@ -1,4 +1,8 @@
 import type {
+  CotizacionesFiltros,
+  CotizacionesListData,
+  CotizacionesListResponse,
+  CotizacionEstadoDestino,
   CotizacionDetalleData,
   CotizacionDetalleResponse,
   CotizacionInput,
@@ -37,6 +41,52 @@ async function enviar(url: string, metodo: "POST" | "PUT", datos: CotizacionInpu
     credentials: "include",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
     body: JSON.stringify(datos),
+  });
+  const json = await leerJson<CotizacionResponse>(respuesta);
+  if (!respuesta.ok || !json?.success || !json.data) {
+    throw new ErrorApi(json?.message || `Error del servidor (${respuesta.status}).`, respuesta.status, json?.errors);
+  }
+  return json.data.cotizacion;
+}
+
+/** Filtros → query string, omitiendo los vacíos */
+export function filtrosCotizacionesAQuery(filtros: CotizacionesFiltros): string {
+  const params = new URLSearchParams();
+  if (filtros.estado) params.set("estado", filtros.estado);
+  if (filtros.q?.trim()) params.set("q", filtros.q.trim());
+  if (filtros.pagina && filtros.pagina > 1) params.set("pagina", String(filtros.pagina));
+  const texto = params.toString();
+  return texto ? `?${texto}` : "";
+}
+
+export async function listarCotizaciones(filtros: CotizacionesFiltros): Promise<CotizacionesListData> {
+  const respuesta = await fetch(`${API_COTIZACIONES}${filtrosCotizacionesAQuery(filtros)}`, { credentials: "include" });
+  const json = await leerJson<CotizacionesListResponse>(respuesta);
+  if (!respuesta.ok || !json?.success || !json.data || !Array.isArray(json.data.cotizaciones)) {
+    throw new ErrorApi(json?.message || `Error del servidor (${respuesta.status}).`, respuesta.status, json?.errors);
+  }
+  return json.data;
+}
+
+export async function cambiarEstadoCotizacion(id: number, estado: CotizacionEstadoDestino, csrfToken: string): Promise<Cotizacion> {
+  const respuesta = await fetch(`${API_COTIZACIONES}?id=${id}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ estado }),
+  });
+  const json = await leerJson<CotizacionResponse>(respuesta);
+  if (!respuesta.ok || !json?.success || !json.data) {
+    throw new ErrorApi(json?.message || `Error del servidor (${respuesta.status}).`, respuesta.status, json?.errors);
+  }
+  return json.data.cotizacion;
+}
+
+export async function duplicarCotizacion(id: number, csrfToken: string): Promise<Cotizacion> {
+  const respuesta = await fetch(`${API_COTIZACIONES}?duplicar=${id}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "X-CSRF-Token": csrfToken },
   });
   const json = await leerJson<CotizacionResponse>(respuesta);
   if (!respuesta.ok || !json?.success || !json.data) {

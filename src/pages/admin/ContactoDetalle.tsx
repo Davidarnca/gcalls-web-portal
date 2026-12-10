@@ -26,7 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ESTILO_ESTADO_COTIZACION, ETIQUETA_ESTADO_COTIZACION, formatearCOP } from "@/lib/cotizaciones";
+import { ESTILO_ESTADO_COTIZACION, ETIQUETA_ESTADO_COTIZACION, estadoVisible, formatearCOP, formatearDia } from "@/lib/cotizaciones";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -480,10 +480,13 @@ const ContactoDetalle: React.FC = () => {
                       <Link to={`/admin/cotizaciones/${c.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-slate-50/60 p-3 hover:bg-slate-100 transition-colors">
                         <span className="flex items-center gap-2">
                           <span className="font-medium text-sm text-slate-800">{c.codigo}</span>
-                          <Badge variant="outline" className={ESTILO_ESTADO_COTIZACION[c.estado]}>{ETIQUETA_ESTADO_COTIZACION[c.estado]}</Badge>
+                          <Badge variant="outline" className={ESTILO_ESTADO_COTIZACION[estadoVisible(c)]}>{ETIQUETA_ESTADO_COTIZACION[estadoVisible(c)]}</Badge>
                         </span>
                         <span className="text-sm text-slate-700">{formatearCOP(c.total)}</span>
-                        <span className="w-full text-xs text-muted-foreground">{c.autor ?? "Usuario eliminado"} · {formatearFechaLead(c.fecha_creacion)}</span>
+                        <span className="w-full text-xs text-muted-foreground">
+                          {c.autor ?? "Usuario eliminado"} · {formatearFechaLead(c.fecha_creacion)}
+                          {c.valida_hasta && c.estado === "enviada" && ` · válida hasta ${formatearDia(c.valida_hasta)}`}
+                        </span>
                       </Link>
                     </li>
                   ))}

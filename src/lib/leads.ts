@@ -93,6 +93,15 @@ export const describirCambio = (h: LeadHistorial): string => {
       if (antes === null) return `programó la próxima acción: ${despues}`;
       if (despues === null) return `quitó la próxima acción (era ${antes})`;
       return `cambió la próxima acción de ${antes} a ${despues}`;
+    case "cotizacion_nueva":
+      if (despues === null) return "creó una cotización";
+      return antes === null ? `creó la cotización ${despues}` : `creó la cotización ${despues} (copia de ${antes})`;
+    case "cotizacion": {
+      // "COT-2026-00001: Enviada"
+      const [codigo, de] = (antes ?? "").split(": ");
+      const a = (despues ?? "").split(": ")[1];
+      return de && a ? `cambió la cotización ${codigo} de ${de} a ${a}` : "cambió una cotización";
+    }
     default:
       return "hizo un cambio";
   }

@@ -113,7 +113,11 @@ export interface LeadNota {
 }
 
 /** Qué campo del lead cambió (= valores de leads_historial.campo) */
-export type LeadHistorialCampo = "estado" | "responsable" | "proxima_accion";
+/**
+ * cotizacion_nueva: anterior = código de origen si es una copia (si no, null), nuevo = código creado.
+ * cotizacion: anterior/nuevo = "COT-AAAA-NNNNN: Estado".
+ */
+export type LeadHistorialCampo = "estado" | "responsable" | "proxima_accion" | "cotizacion" | "cotizacion_nueva";
 
 /** Fila de leads_historial con el nombre del autor */
 export interface LeadHistorial {
@@ -477,6 +481,12 @@ export interface Cotizacion {
   descuento_porcentaje: number;
   iva_porcentaje: number;
   vigencia_dias: number;
+  /** Día (Bogotá) en que se marcó como enviada; null en borrador */
+  fecha_envio: string | null;
+  /** Último día de vigencia = fecha_envio + vigencia_dias; null si no se ha enviado */
+  valida_hasta: string | null;
+  /** Calculado: enviada y valida_hasta ya pasó (el estado guardado sigue siendo "enviada") */
+  vencida: boolean;
   condiciones: string;
   subtotal: number;
   descuento: number;
@@ -495,9 +505,42 @@ export interface CotizacionResumen {
   estado: CotizacionEstado;
   total: number;
   vigencia_dias: number;
+  fecha_envio: string | null;
+  valida_hasta: string | null;
+  vencida: boolean;
   autor: string | null;
   fecha_creacion: string;
 }
+
+/** Estados a los que se puede pasar con PATCH ?id= */
+export type CotizacionEstadoDestino = "enviada" | "aceptada" | "rechazada";
+
+/** Filtro del listado: "enviada" = vigentes; "vencida" = enviadas con la vigencia vencida */
+export type CotizacionFiltroEstado = "borrador" | "enviada" | "vencida" | "aceptada" | "rechazada";
+
+export interface CotizacionesFiltros {
+  estado?: CotizacionFiltroEstado;
+  q?: string;
+  pagina?: number;
+}
+
+export interface CotizacionListaItem extends CotizacionResumen {
+  lead: Pick<Lead, "id" | "nombre" | "empresa">;
+}
+
+/** GET /api/admin/cotizaciones.php (sin id) */
+export interface CotizacionesListData {
+  cotizaciones: CotizacionListaItem[];
+  total: number;
+  pagina: number;
+  por_pagina: number;
+  paginas: number;
+  /** Conteo por estado de todas las cotizaciones (sin filtros) */
+  conteos: Record<CotizacionFiltroEstado, number>;
+  hoy: string;
+}
+
+export type CotizacionesListResponse = ApiResponse<CotizacionesListData>;
 
 /** GET /api/admin/cotizaciones.php?id= */
 export interface CotizacionDetalleData {
