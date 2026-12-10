@@ -24,6 +24,7 @@ import Login from "./pages/admin/Login";
 import Dashboard from "./pages/admin/Dashboard";
 import AdminContactos from "./pages/admin/Contactos";
 import AdminContactoDetalle from "./pages/admin/ContactoDetalle";
+import AdminCotizacionEditar from "./pages/admin/CotizacionEditar";
 import AdminContenidos from "./pages/admin/Contenidos";
 import AdminContenidoInicio from "./pages/admin/ContenidoInicio";
 import AdminContenidoIdentidad from "./pages/admin/ContenidoIdentidad";
@@ -66,6 +67,8 @@ const App = () => {
                   <Route index element={<Dashboard />} />
                   <Route path="contactos" element={<AdminContactos />} />
                   <Route path="contactos/:id" element={<AdminContactoDetalle />} />
+                  <Route path="contactos/:leadId/cotizaciones/nueva" element={<AdminCotizacionEditar />} />
+                  <Route path="cotizaciones/:id" element={<AdminCotizacionEditar />} />
                   <Route path="contenidos" element={<AdminContenidos />} />
                   <Route path="contenidos/inicio" element={<AdminContenidoInicio />} />
                   <Route path="contenidos/identidad" element={<AdminContenidoIdentidad />} />

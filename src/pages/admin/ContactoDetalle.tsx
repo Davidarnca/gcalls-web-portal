@@ -26,6 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ESTILO_ESTADO_COTIZACION, ETIQUETA_ESTADO_COTIZACION, formatearCOP } from "@/lib/cotizaciones";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,8 @@ import {
   Building2,
   Calendar,
   CalendarClock,
+  FileText,
+  Plus,
   History,
   Lock,
   Mail,
@@ -302,6 +305,7 @@ const ContactoDetalle: React.FC = () => {
   }
 
   const { notas, historial, hoy } = ficha.data;
+  const cotizaciones = ficha.data.cotizaciones ?? [];
   const situacion = situacionAccion(lead, hoy);
   const asignables: UsuarioResumen[] = (usuarios.data ?? []).filter((u) => u.rol === "admin" || u.rol === "editor");
   const responsableFueraDeLista = lead.responsable_id !== null && !asignables.some((u) => u.id === lead.responsable_id);
@@ -443,6 +447,44 @@ const ContactoDetalle: React.FC = () => {
                         <span>{formatearFechaLead(nota.creado_en)}</span>
                       </div>
                       <p className="text-sm text-slate-700 whitespace-pre-wrap break-words">{nota.texto}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Cotizaciones */}
+          <Card className="shadow-sm">
+            <CardHeader className="pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-base text-slate-800 flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-[#0e7734]" />
+                  Cotizaciones
+                  <Badge variant="secondary" className="text-xs">{cotizaciones.length}</Badge>
+                </CardTitle>
+                {puedeEditar && (
+                  <Button asChild size="sm" className="bg-[#0e7734] hover:bg-[#0e7734]/90 text-white">
+                    <Link to={`/admin/contactos/${leadId}/cotizaciones/nueva`}><Plus className="h-4 w-4 mr-1" />Nueva cotización</Link>
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {cotizaciones.length === 0 ? (
+                <p className="text-sm text-muted-foreground italic">Todavía no hay cotizaciones.</p>
+              ) : (
+                <ul className="space-y-2" aria-label="Cotizaciones">
+                  {cotizaciones.map((c) => (
+                    <li key={c.id}>
+                      <Link to={`/admin/cotizaciones/${c.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-slate-50/60 p-3 hover:bg-slate-100 transition-colors">
+                        <span className="flex items-center gap-2">
+                          <span className="font-medium text-sm text-slate-800">{c.codigo}</span>
+                          <Badge variant="outline" className={ESTILO_ESTADO_COTIZACION[c.estado]}>{ETIQUETA_ESTADO_COTIZACION[c.estado]}</Badge>
+                        </span>
+                        <span className="text-sm text-slate-700">{formatearCOP(c.total)}</span>
+                        <span className="w-full text-xs text-muted-foreground">{c.autor ?? "Usuario eliminado"} · {formatearFechaLead(c.fecha_creacion)}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>

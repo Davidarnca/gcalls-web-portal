@@ -133,6 +133,8 @@ export interface LeadFichaData {
   notas: LeadNota[];
   /** De la más reciente a la más antigua */
   historial: LeadHistorial[];
+  /** De la más reciente a la más antigua */
+  cotizaciones: CotizacionResumen[];
   hoy: string;
 }
 
@@ -434,3 +436,71 @@ export type ServicioPatch = Partial<{
   tema: ServicioTema;
   contenido: ServicioContenido;
 }>;
+
+// ── Cotizaciones (H3) ────────────────────────────────────────────────────────
+
+export type CotizacionEstado = "borrador" | "enviada" | "aceptada" | "rechazada" | "vencida";
+
+export interface CotizacionItem {
+  descripcion: string;
+  cantidad: number;
+  valor_unitario: number;
+  /** Calculado por el servidor */
+  subtotal: number;
+}
+
+/** Lo único que envía el panel: los totales siempre los calcula el servidor */
+export interface CotizacionItemInput {
+  descripcion: string;
+  cantidad: number;
+  valor_unitario: number;
+}
+
+export interface CotizacionInput {
+  items: CotizacionItemInput[];
+  descuento_porcentaje: number;
+  iva_porcentaje: number;
+  vigencia_dias: number;
+  condiciones: string;
+}
+
+export interface Cotizacion {
+  id: number;
+  lead_id: number;
+  codigo: string;
+  estado: CotizacionEstado;
+  items: CotizacionItem[];
+  descuento_porcentaje: number;
+  iva_porcentaje: number;
+  vigencia_dias: number;
+  condiciones: string;
+  subtotal: number;
+  descuento: number;
+  iva: number;
+  total: number;
+  autor_id: number | null;
+  autor: string | null;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
+}
+
+/** Fila de la lista en la ficha del lead */
+export interface CotizacionResumen {
+  id: number;
+  codigo: string;
+  estado: CotizacionEstado;
+  total: number;
+  vigencia_dias: number;
+  autor: string | null;
+  fecha_creacion: string;
+}
+
+/** GET /api/admin/cotizaciones.php?id= */
+export interface CotizacionDetalleData {
+  cotizacion: Cotizacion;
+  lead: Pick<Lead, "id" | "nombre" | "empresa" | "email">;
+}
+
+export type CotizacionDetalleResponse = ApiResponse<CotizacionDetalleData>;
+/** POST ?lead= (201) y PUT ?id= */
+export type CotizacionResponse = ApiResponse<{ cotizacion: Cotizacion }>;
