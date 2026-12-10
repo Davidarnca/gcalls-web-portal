@@ -193,6 +193,10 @@ CREATE TABLE IF NOT EXISTS cotizaciones (
                       'vencida'
                     ) NOT NULL DEFAULT 'borrador'             COMMENT 'Estado: borrador, enviada, aceptada, rechazada, vencida',
 
+  -- Dia (hora de Colombia) en que se marco como enviada; la vigencia cuenta desde aqui
+  -- (H3 PR C -- migrations/2026-12-10_h3_cotizaciones_envio.sql). 'vencida' se calcula, no se guarda.
+  fecha_envio       DATE              NULL DEFAULT NULL       COMMENT 'Dia (hora de Colombia) en que se marco como enviada; la vigencia cuenta desde aqui',
+
   fecha_creacion    DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Timestamp de creacion de la cotizacion',
   fecha_actualizacion DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Ultima modificacion de la cotizacion',
 
