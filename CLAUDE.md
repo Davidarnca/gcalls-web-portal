@@ -18,6 +18,7 @@ para la etapa Automation 2.0 y no se tocan en este ciclo.
 - **Backend:** PHP nativo, sin framework, sin Composer. **Mínimo PHP 8.1** (`json_response(): never`).
   PDO + pdo_mysql con `EMULATE_PREPARES = false`, `declare(strict_types=1)` en todo archivo (salvo código de terceros).
   PDF: **FPDF 1.9** incluido en `public/api/lib/fpdf/` (copia exacta, sin Composer; ver su `LEEME.md`; no editar `fpdf.php`).
+  Correo: **PHPMailer 6.9.3** incluido en `public/api/lib/phpmailer/` (3 archivos de `src/`, sin Composer; ver su `LEEME.md`).
 - **Base de datos:** MySQL `gcalls_db`, utf8mb4_unicode_ci. DDL completo en `schema.sql`;
   cambios posteriores en `migrations/` (idempotentes, sin DROP).
   Tablas: `usuarios` (sin columna `activo`), `servicios` (slug, contenido_json, activo),
@@ -94,9 +95,11 @@ public/api/
   config/cotizaciones.php      # Cotizaciones: validación, cálculo en centavos, código COT-AAAA-NNNNN, transiciones, vigencia/vencida, historial, filtros y conteos del listado
   config/cotizaciones-pdf.php  # PDF con FPDF: clase CotizacionPdf, cotizacion_pdf_empresa() (CMS global + logo de identidad), formato de pesos y fechas
   lib/fpdf/                    # FPDF 1.9 de terceros (fpdf.php, fuentes Helvetica, licencia) + logo-gcalls.jpg (logo por defecto del PDF)
+  config/correo.php            # Notificacion de leads por correo: enviar_notificacion_lead() con PHPMailer (best-effort, nunca lanza)
+  lib/phpmailer/                # PHPMailer 6.9.3 de terceros (PHPMailer.php, SMTP.php, Exception.php, licencia)
   config/medios.php            # Usos de imagen, validación, regeneración con GD, medio_ruta(), medio_enviar()
   auth/{login,logout,me}.php
-  contactos.php                # POST público del formulario
+  contactos.php                # POST público del formulario: guarda el lead y notifica por correo (best-effort)
   contenidos.php               # GET público ?seccion=
   servicios.php                # GET público: servicios activos
   medio.php                    # GET público ?f=<nombre>: entrega una imagen subida (caché 1 año)
@@ -205,6 +208,17 @@ Windows-1252: tildes, ñ, «» y € bien; emojis u otros alfabetos salen como �
 transparencia:** FPDF los pasaría a JPEG con fondo negro, así que `CotizacionPdf::_parsewebp()` los aplana sobre blanco
 (no editar `fpdf.php`). NIT en el CMS: tipo `nit` (`^[0-9][0-9.]{4,15}(-[0-9])?$`, ej. 900.123.456-7).
 
+**Correo de notificación de leads (H4, PR A):** al llegar un contacto por `POST /api/contactos.php`, tras guardarlo se
+intenta enviar un correo a la sección `global` del CMS (campo `email`; vacío o nunca guardado = `contacto@gcallssas.com`,
+igual que el PDF) con los datos del lead (nombre, email, empresa, teléfono, servicio de interés y mensaje), en texto
+plano. `config/correo.php` usa **PHPMailer vendorizado manualmente** en `lib/phpmailer/` (3 archivos de `src/`, sin
+Composer, igual criterio que FPDF; ver su `LEEME.md`), con las credenciales SMTP del `.env` (`SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER`, `SMTP_PASS`; puerto 465 → SSL implícito, cualquier otro → STARTTLS). **El envío es best-effort a propósito:**
+si el SMTP no está configurado o falla (credenciales, red, timeout), `enviar_notificacion_lead()` atrapa el error,
+lo registra en `error_log()` y devuelve `false` — el lead ya persistido no se pierde ni se reporta como error al
+visitante (regla de Seguridad/no negociable). No hay reintentos ni cola: si falla, el próximo aviso es manual (revisar
+`error_log` o el panel).
+
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
 "Guardar" se pierde cuando aparece un error al salir del campo.
@@ -266,7 +280,8 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
   de `public_html` y entregadas solo por `medio.php` con `nosniff` y CSP `sandbox`.
 - Secretos solo en `.env` fuera del repo; usuario MySQL de producción con privilegios mínimos.
 - CORS: orígenes `gcallssas.com` (+ www) y Vite local. En producción sitio y API comparten origen.
-- Envío de correo (SMTP en PHP, H4): si falla, el lead ya persistido no se pierde ni se reporta error al visitante.
+- Envío de correo (H4 PR A): `enviar_notificacion_lead()` es best-effort — si falla, el lead ya persistido no se pierde
+  ni se reporta error al visitante.
 
 ## Reglas sobre datos y entorno
 
@@ -293,8 +308,8 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1a CMS esencial | PR #2 contenidos globales (contacto, horario, redes, WhatsApp) · PR #3 servicios (plantilla única, edición, publicar/ocultar, selector en formulario) · PR #4 Inicio (banner y tarjetas) · PR #6 imágenes (identidad, banner, servicios) | ✅ Cerrado (#2–#6 fusionados, 22–23/11) |
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
-| H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS (fusionados 10/12) · PR C: estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (en revisión) | En curso (cierra con el PR C) |
-| H4 Calidad y producción | ~~PHP 8.3 en el hosting~~ (hecho 23/11) · BD y `.env` en el hosting, SMTP PHP, rate limiting, antispam, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | Pendiente |
+| H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS · PR #16 (C): estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (fusionados 10/12) | ✅ Cerrado |
+| H4 Calidad y producción | PR A: correo SMTP de notificación de leads (PHPMailer vendorizado) · BD y `.env` en el hosting, rate limiting, antispam, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | En curso (PR A en revisión) |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
@@ -316,6 +331,7 @@ Pendientes menores detectados:
   Volverá como sección editable cuando el cliente entregue datos reales y autorización de uso de logos y testimonios.
 - Imágenes subidas que dejan de usarse no se borran (falta limpieza; sin impacto práctico por ahora).
 - Leads: consulta redundante de `fecha_registro` tras INSERT (M-01). (Paginación y filtros, M-03: resueltos en H2 PR A.)
-- Aviso de próxima acción vencida solo visual en el panel (decisión 28/11); el correo llega con SMTP en H4.
+- Aviso de próxima acción vencida solo visual en el panel (decisión 28/11); sin notificación por correo propia
+  (no se usó `enviar_notificacion_lead()` para esto, solo para leads nuevos).
 - Zona horaria: `fecha_registro` y la hora de notas/historial usan `CURRENT_TIMESTAMP` del servidor MySQL. Verificar la
   zona del MySQL del hosting en H4 (o fijar `time_zone = '-05:00'` en la conexión) para que las horas salgan en hora de Colombia.
