@@ -27,9 +27,11 @@
 declare(strict_types=1);
 
 // ── Bootstrap ────────────────────────────────────────────────────────────────
-require_once __DIR__ . '/config/cors.php';   // Cabeceras CORS + preflight guard
-require_once __DIR__ . '/config/db.php';     // get_db_connection()
-require_once __DIR__ . '/config/helpers.php'; // json_response() y utilidades común
+require_once __DIR__ . '/config/cors.php';      // Cabeceras CORS + preflight guard
+require_once __DIR__ . '/config/db.php';        // get_db_connection()
+require_once __DIR__ . '/config/helpers.php';   // json_response() y utilidades común
+require_once __DIR__ . '/config/contenidos.php'; // obtener_contenido() — correo de destino desde el CMS
+require_once __DIR__ . '/config/correo.php';     // enviar_notificacion_lead()
 
 // ── Solo aceptamos POST ──────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -214,6 +216,32 @@ try {
 
     // Loguea el nuevo lead (util en desarrollo y para auditoria basica)
     error_log("[G-Calls] Nuevo lead registrado — ID: {$new_id}, Email: {$email}");
+
+    // ── Notificacion por correo (best-effort) ────────────────────────────────
+    // Si falla, no afecta la respuesta al visitante: el lead ya quedo guardado.
+    try {
+        $servicio_titulo = null;
+        if ($servicio_interes !== null) {
+            $stmtTitulo = $pdo->prepare('SELECT titulo FROM servicios WHERE id = :id LIMIT 1');
+            $stmtTitulo->execute([':id' => $servicio_interes]);
+            $titulo_fila = $stmtTitulo->fetchColumn();
+            $servicio_titulo = is_string($titulo_fila) ? $titulo_fila : null;
+        }
+
+        enviar_notificacion_lead([
+            'id'              => $new_id,
+            'nombre'          => $nombre,
+            'email'           => $email,
+            'empresa'         => $empresa,
+            'telefono'        => $telefono,
+            'servicio_titulo' => $servicio_titulo,
+            'mensaje'         => $mensaje,
+        ], $pdo);
+    } catch (Throwable $e) {
+        // Defensa adicional: enviar_notificacion_lead() ya atrapa sus propios
+        // errores, pero si algo inesperado escapa, tampoco debe romper la respuesta.
+        error_log('[G-Calls Correo] Error inesperado al notificar el lead ID ' . $new_id . ': ' . $e->getMessage());
+    }
 
     json_response(
         success:  true,
