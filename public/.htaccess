@@ -1,0 +1,40 @@
+# G-Calls S.A.S. — reglas del servidor web (Apache / LiteSpeed) para public_html.
+# Vite copia este archivo de public/ a dist/ y el despliegue lo sube por FTP.
+#
+# 1. Sin listado de carpetas.
+# 2. Archivos y carpetas ocultos (.env, .git, .ftp-deploy-sync-state.json...) → 403,
+#    salvo /.well-known/ (validación del certificado SSL de cPanel).
+# 3. Rutas de la aplicación React (/admin, /servicios/..., /contactos...) → index.html,
+#    para que funcionen al recargar o al entrar directo. /api/ y /assets/ nunca se
+#    reescriben: lo que no existe ahí da 404 real (no HTML con estado 200).
+# 4. Cabeceras básicas de seguridad.
+#
+# No fuerza HTTPS a propósito: se decide aparte tras revisar cPanel (evita bucles).
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # 2. Ocultos → 403 (excepto la validación SSL)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule (^|/)\. - [F]
+
+    # 3. La API y los recursos del build se sirven tal cual
+    RewriteRule ^api/ - [L]
+    RewriteRule ^assets/ - [L]
+
+    # Archivos y carpetas que existen se sirven tal cual
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Todo lo demás lo resuelve React Router (incluida su página 404)
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+</IfModule>
