@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Mail, Phone, MapPin, Send, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,10 @@ export interface ContactoPayload {
   telefono: string;
   mensaje: string;
   servicio_interes?: number;
+  /** Antispam: campo trampa oculto; una persona lo deja vacío */
+  verificacion_extra?: string;
+  /** Antispam: segundos entre abrir el formulario y enviarlo */
+  tiempo_llenado?: number;
 }
 
 // Forma estandarizada de respuesta de la API REST PHP
@@ -39,6 +43,10 @@ export interface ApiResponse {
 
 const Contactos = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Antispam (ver contactos.php): campo trampa sin estado de React y momento en
+  // que se abrió el formulario, para enviar cuántos segundos tardó en llenarse.
+  const trampaRef = useRef<HTMLInputElement>(null);
+  const inicioRef = useRef(Date.now());
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -89,6 +97,8 @@ const Contactos = () => {
       telefono: formData.phone.trim(),
       mensaje: formData.message.trim(),
       ...(formData.service ? { servicio_interes: Number(formData.service) } : {}),
+      verificacion_extra: trampaRef.current?.value ?? "",
+      tiempo_llenado: Math.floor((Date.now() - inicioRef.current) / 1000),
     };
 
     try {
@@ -114,6 +124,7 @@ const Contactos = () => {
           duration: 6000,
         });
         setFormData(EMPTY_FORM);
+        inicioRef.current = Date.now();
       } else if (response.status === 400 && data.errors) {
         // ── Errores de validación devueltos por PHP (400) ───────────────────
         setFieldErrors(data.errors);
@@ -264,6 +275,23 @@ const Contactos = () => {
               <Card className="p-8 lg:p-10 animate-fade-up">
                 <h2 className="text-2xl font-bold mb-6">Envíenos un Mensaje</h2>
                 <form onSubmit={handleSubmit} className="space-y-6">
+                  {/* Campo trampa antispam: fuera de la vista, del orden de tabulación
+                      y de los lectores de pantalla. Una persona nunca lo llena. */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden"
+                  >
+                    <label htmlFor="verificacion_extra">No llenar este campo</label>
+                    <input
+                      ref={trampaRef}
+                      id="verificacion_extra"
+                      name="verificacion_extra"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      defaultValue=""
+                    />
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Nombre */}
                     <div>

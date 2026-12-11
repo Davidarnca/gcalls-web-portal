@@ -311,6 +311,29 @@ CREATE TABLE IF NOT EXISTS leads_historial (
 
 
 -- =============================================================================
+-- TABLA: limites_intentos  (H4 — migrations/2026-12-11_h4_limites_intentos.sql)
+-- =============================================================================
+-- Contadores por ventana de tiempo para limitar el login (por correo y por IP)
+-- y el formulario de contacto (por IP). Clave = SHA-256, sin IP ni correo en
+-- claro. Tiempos en segundos Unix calculados en PHP. Ver config/limites.php.
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS limites_intentos (
+  clave            CHAR(64)      NOT NULL               COMMENT 'SHA-256 de tipo + valor (IP o correo); nunca el valor en claro',
+  tipo             VARCHAR(20)   NOT NULL               COMMENT 'login_email, login_ip o contacto_ip',
+  intentos         INT UNSIGNED  NOT NULL DEFAULT 0     COMMENT 'Intentos dentro de la ventana actual',
+  ventana_inicio   INT UNSIGNED  NOT NULL               COMMENT 'Inicio de la ventana (segundos Unix)',
+  bloqueado_hasta  INT UNSIGNED  NOT NULL DEFAULT 0     COMMENT 'Bloqueado hasta este instante (segundos Unix); 0 = sin bloqueo',
+
+  PRIMARY KEY (clave),
+  KEY idx_limites_intentos_ventana (ventana_inicio)
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci
+  COMMENT='Contadores de intentos para limitar login y formulario de contacto';
+
+
+-- =============================================================================
 -- PROCEDIMIENTO AUXILIAR: gcalls_add_index
 -- =============================================================================
 -- Crea un indice solo si no existe, consultando information_schema.STATISTICS.

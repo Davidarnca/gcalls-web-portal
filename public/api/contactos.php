@@ -32,6 +32,10 @@ require_once __DIR__ . '/config/db.php';        // get_db_connection()
 require_once __DIR__ . '/config/helpers.php';   // json_response() y utilidades común
 require_once __DIR__ . '/config/contenidos.php'; // obtener_contenido() — correo de destino desde el CMS
 require_once __DIR__ . '/config/correo.php';     // enviar_notificacion_lead()
+require_once __DIR__ . '/config/limites.php';    // límite de envíos por IP
+
+/** Menos segundos que esto entre abrir y enviar el formulario = bot. */
+const CONTACTO_TIEMPO_MINIMO = 3;
 
 // ── Solo aceptamos POST ──────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -51,6 +55,32 @@ $payload = json_decode($raw_body, associative: true);
 
 if (!is_array($payload)) {
     json_response(false, 'El cuerpo de la solicitud debe ser JSON valido.', httpCode: 400);
+}
+
+// ── Antispam silencioso ──────────────────────────────────────────────────────
+// 1. Campo trampa: el formulario lo oculta; una persona no lo llena, un bot sí.
+// 2. Tiempo de llenado: el formulario envía los segundos que estuvo abierto.
+// Si falla alguno, se responde exactamente igual que un envío correcto (el bot
+// no se entera) pero no se guarda nada ni se envía correo. Ambos campos son
+// opcionales: si no vienen, no se aplican (el límite por IP sigue aplicando).
+$trampa = $payload['verificacion_extra'] ?? null;
+$tiempo = $payload['tiempo_llenado'] ?? null;
+$motivo_spam = null;
+
+if (is_string($trampa) && trim($trampa) !== '') {
+    $motivo_spam = 'campo trampa lleno';
+} elseif ((is_int($tiempo) || is_float($tiempo)) && $tiempo < CONTACTO_TIEMPO_MINIMO) {
+    $motivo_spam = 'enviado en ' . $tiempo . ' s';
+}
+
+if ($motivo_spam !== null) {
+    error_log('[G-Calls Antispam] Envio descartado (' . $motivo_spam . ') desde IP ' . limites_ip_cliente());
+    json_response(
+        success:  true,
+        message:  '¡Gracias por contactarnos! Nos pondremos en contacto contigo pronto.',
+        data:     ['id' => 0, 'estado' => 'nuevo', 'fecha_registro' => date('Y-m-d H:i:s')],
+        httpCode: 200
+    );
 }
 
 // ── Validacion y sanitizacion ────────────────────────────────────────────────
@@ -174,6 +204,18 @@ if (!empty($errors)) {
 // ── Operaciones en base de datos ─────────────────────────────────────────────
 try {
     $pdo = get_db_connection();
+
+    // Límite de envíos por IP (solo cuentan los envíos válidos que se guardan)
+    $ip_cliente = limites_ip_cliente();
+    $espera = limites_segundos_bloqueo($pdo, 'contacto_ip', $ip_cliente);
+    if ($espera > 0) {
+        error_log('[G-Calls Antispam] Limite de envios alcanzado desde IP ' . $ip_cliente);
+        limites_responder_429(
+            $espera,
+            'Recibimos varios mensajes seguidos desde tu conexión. Intenta de nuevo en %s o escríbenos directamente por correo o WhatsApp.'
+        );
+    }
+    limites_registrar($pdo, 'contacto_ip', $ip_cliente);
 
     // Verificación de servicio existente (si se envió)
     if ($servicio_interes !== null) {

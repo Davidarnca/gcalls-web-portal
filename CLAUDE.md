@@ -23,7 +23,7 @@ para la etapa Automation 2.0 y no se tocan en este ciclo.
   cambios posteriores en `migrations/` (idempotentes, sin DROP).
   Tablas: `usuarios` (sin columna `activo`), `servicios` (slug, contenido_json, activo),
   `contactos_leads` (+ `responsable_id`, `proxima_accion`, `proxima_accion_fecha` desde H2), `leads_notas`,
-  `leads_historial`, `cotizaciones` (H3: `usuario_id` autor, `datos_json` con conceptos y totales, `total`, `fecha_envio`, `fecha_actualizacion`; FK a leads `ON DELETE RESTRICT`),
+  `leads_historial`, `cotizaciones` (H3: `usuario_id` autor, `datos_json` con conceptos y totales, `total`, `fecha_envio`, `fecha_actualizacion`; FK a leads `ON DELETE RESTRICT`), `limites_intentos` (H4: contadores de login y formulario),
   `contenidos` (CMS, una fila por sección).
   En `servicios`: `color_accent` guarda la **clave del tema** (no un HEX), `icono` un nombre de la lista
   permitida y `contenido_json` `{ descripcion, tarjetas: [{ titulo, icono, items[] }] }`.
@@ -59,6 +59,8 @@ descargas. No volver a conectarlo. El backend Node/Express de correo también se
   falla con error 1064. No usar `Get-Content |` (PowerShell puede alterar la codificación).
   Antes de migrar: respaldo con `mysqldump ... --result-file=<ruta fuera del repo>` (no usar `>`).
 - Mock de leads: `VITE_USE_MOCK_LEADS=true` usa `src/lib/api/admin-contactos.mock.ts`.
+- Límites de intentos (H4): en local todo llega desde la misma IP. Si te bloqueas probando el login o el formulario,
+  `DELETE FROM limites_intentos;` lo libera (también entre corridas de las suites de pruebas).
 
 ## Estructura clave
 
@@ -93,6 +95,7 @@ public/api/
   config/servicios.php         # Íconos y temas permitidos, validar_servicio_patch(), servicio_desde_fila()
   config/leads.php             # CRM: estados (y abiertos), filtros, lead_desde_fila(), nota_desde_fila(), historial_desde_fila(), validaciones, leads_hoy()
   config/cotizaciones.php      # Cotizaciones: validación, cálculo en centavos, código COT-AAAA-NNNNN, transiciones, vigencia/vencida, historial, filtros y conteos del listado
+  config/limites.php           # Límite de intentos: LIMITES_REGLAS, limites_ip_cliente(), limites_segundos_bloqueo(), limites_registrar(), limites_limpiar(), limites_responder_429()
   config/cotizaciones-pdf.php  # PDF con FPDF: clase CotizacionPdf, cotizacion_pdf_empresa() (CMS global + logo de identidad), formato de pesos y fechas
   lib/fpdf/                    # FPDF 1.9 de terceros (fpdf.php, fuentes Helvetica, licencia) + logo-gcalls.jpg (logo por defecto del PDF)
   config/correo.php            # Notificacion de leads por correo: enviar_notificacion_lead() con PHPMailer (best-effort, nunca lanza)
@@ -219,6 +222,22 @@ lo registra en `error_log()` y devuelve `false` — el lead ya persistido no se 
 visitante (regla de Seguridad/no negociable). No hay reintentos ni cola: si falla, el próximo aviso es manual (revisar
 `error_log` o el panel).
 
+**Límite de intentos y antispam (H4, PR B):** tabla `limites_intentos` + `config/limites.php`. Ventana fija; al llegar
+al máximo la clave queda bloqueada y el endpoint responde **429** con `Retry-After` y «Intenta de nuevo en N minutos»
+(mientras está bloqueada no suma intentos). Reglas (`LIMITES_REGLAS`): **login por correo** 5 fallos / 15 min → 15 min;
+**login por IP** 20 fallos / 15 min → 15 min; **formulario por IP** 5 envíos válidos / 10 min → 10 min. En el login el
+bloqueo se revisa **antes** de verificar la clave y aplica exista o no el correo (no permite averiguar cuentas); el
+correo se compara en minúsculas; un login correcto borra el contador del correo, no el de la IP. Las entradas inválidas
+(400) no suman. Clave = SHA-256 de tipo + valor (ni IP ni correo en claro; es seudonimización, no anonimato); tiempos
+en segundos Unix de PHP (no dependen de la zona de MySQL). El contador sube con **un solo `INSERT … ON DUPLICATE KEY
+UPDATE` atómico** (las asignaciones se evalúan de izquierda a derecha en MySQL y MariaDB: `bloqueado_hasta` ve el
+`intentos` ya sumado); limpieza ocasional (1 de cada 50) de filas de más de 24 h sin bloqueo vigente. IP = solo
+`REMOTE_ADDR` (`X-Forwarded-For` se puede falsificar; **revisar si algún día se pone Cloudflare u otro proxy delante**).
+**Antispam del formulario (silencioso):** campo trampa `verificacion_extra` (oculto con `aria-hidden`, `tabIndex=-1`,
+fuera de pantalla) y `tiempo_llenado` (segundos desde que se abrió el formulario; < 3 = bot). Si fallan, la API responde
+igual que un envío correcto pero no guarda ni envía correo, y deja una línea `[G-Calls Antispam]` en `error_log`. Ambos
+campos son opcionales (sin ellos solo aplica el límite por IP); un `tiempo_llenado` que no sea número se ignora. Sin captcha.
+
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
 "Guardar" se pierde cuando aparece un error al salir del campo.
@@ -273,7 +292,8 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 - Roles `admin`, `editor`, `viewer`. Todo endpoint admin llama `require_auth([...])` antes de tocar la BD.
   Ocultar botones en React **no** es autorización.
 - Toda operación mutativa (POST/PUT/PATCH/DELETE admin y logout) exige `X-CSRF-Token` → `validate_csrf_token()`.
-- Nunca devolver `password_hash`; mensaje uniforme ante credenciales inválidas; rate limiting en login (pendiente H4).
+- Nunca devolver `password_hash`; mensaje uniforme ante credenciales inválidas; límite de intentos en login y
+  en el formulario de contacto (H4 PR B, ver «Límite de intentos y antispam»).
 - URLs editables desde el panel: solo `https://` (bloquea `javascript:` y similares).
 - Imágenes: solo JPG, PNG y WebP detectados por contenido (**nunca SVG**), límites de peso, píxeles por lado
   y megapíxeles; se regeneran con GD (sin metadatos ni contenido oculto), nombre aleatorio, guardadas fuera
@@ -309,11 +329,12 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
 | H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS · PR #16 (C): estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (fusionados 10/12) | ✅ Cerrado |
-| H4 Calidad y producción | PR A: correo SMTP de notificación de leads (PHPMailer vendorizado) · BD y `.env` en el hosting, rate limiting, antispam, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | En curso (PR A en revisión) |
+| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR B: límite de intentos en login y antispam del formulario · BD y `.env` en el hosting, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | En curso (PR #17 y PR B en revisión) |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
-Migración H3 PR C (`migrations/2026-12-10_h3_cotizaciones_envio.sql`): `fecha_envio` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **pendiente de correr en la BD local** (respaldar antes).
+Migración H4 PR B (`migrations/2026-12-11_h4_limites_intentos.sql`): tabla `limites_intentos`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 11/12**.
+Migración H3 PR C (`migrations/2026-12-10_h3_cotizaciones_envio.sql`): `fecha_envio` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H3 (`migrations/2026-12-10_h3_cotizaciones.sql`): `usuario_id` y `fecha_actualizacion` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 28/11** (MySQL 26.7.0).
 La BD local tiene GTID: respaldar con `mysqldump ... --single-transaction --set-gtid-purged=OFF` (sin eso, restaurar en el mismo servidor falla).
