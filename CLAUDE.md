@@ -40,6 +40,11 @@ para la etapa Automation 2.0 y no se tocan en este ciclo.
 
 `.github/workflows/deploy.yml` hace build y sube `dist/` por FTP a `public_html/` **en cada push a `main`**.
 Vite copia `public/` a `dist/`, así que **la API PHP (`public/api`) también se publica**.
+`public/.htaccess` (H4 PR C) también viaja así: rutas de React → `index.html` (recargar o entrar directo a `/admin/...`
+funciona), `/api/` y `/assets/` nunca se reescriben (lo que no existe da 404 real), archivos ocultos → 403 (salvo
+`/.well-known/` para el SSL), sin listado de carpetas, cabeceras `nosniff` y `X-Frame-Options: SAMEORIGIN`. **No fuerza
+HTTPS** a propósito (se decide tras revisar cPanel). Probado con Apache 2.4 + `AllowOverride All`; LiteSpeed no se probó.
+El modo mantenimiento sigue activo en producción: el build de Actions no define `VITE_MAINTENANCE_MODE`.
 **Push o merge a `main` = despliegue a producción.** Nunca hacerlo sin aprobación explícita.
 Las migraciones de `migrations/` **no** se ejecutan solas: se corren a mano en cada base de datos.
 
@@ -85,6 +90,7 @@ src/
   pages/                       # Páginas públicas
   pages/ServicioDetalle.tsx    # Plantilla única de /servicios/:slug (inactivo o inexistente → 404)
   pages/admin/                 # Login, Dashboard, Contactos (leads), ContactoDetalle (ficha), Cotizaciones (listado), CotizacionEditar (nueva, edición, estados), Contenidos, ContenidoInicio, ContenidoEquipo, ContenidoQuienesSomos, ContenidoDecalogo, ContenidoMercados, ContenidoQueGestionamos, ContenidoIdentidad, Servicios, ServicioEditar
+public/.htaccess               # Reglas del servidor web: fallback SPA, ocultos → 403, sin listado, cabeceras (H4 PR C)
 public/api/
   config/env.php               # Carga .env
   config/db.php                # get_db_connection() singleton
@@ -329,7 +335,7 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
 | H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS · PR #16 (C): estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (fusionados 10/12) | ✅ Cerrado |
-| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR B: límite de intentos en login y antispam del formulario · BD y `.env` en el hosting, `.htaccess` SPA, backups, retiro de mantenimiento, manuales | En curso (PR #17 y PR B en revisión) |
+| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR C: `.htaccess` (rutas SPA, ocultos, cabeceras) · BD y `.env` en el hosting, zona horaria, backups, retiro de mantenimiento, manuales | En curso (PR C en revisión) |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
@@ -338,7 +344,7 @@ Migración H3 PR C (`migrations/2026-12-10_h3_cotizaciones_envio.sql`): `fecha_e
 Migración H3 (`migrations/2026-12-10_h3_cotizaciones.sql`): `usuario_id` y `fecha_actualizacion` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 28/11** (MySQL 26.7.0).
 La BD local tiene GTID: respaldar con `mysqldump ... --single-transaction --set-gtid-purged=OFF` (sin eso, restaurar en el mismo servidor falla).
-Producción (verificado 23/11, PHP 8.3): sin BD ni `.env` aún; la API responde 503 controlado ("No se pudo conectar
+Producción (verificado 23/11, PHP 8.3): sin BD ni `.env` aún (al crearlos, correr `schema.sql` y **todas** las migraciones, incluida `limites_intentos`, antes de usar login o formulario); la API responde 503 controlado ("No se pudo conectar
 con la base de datos"); `marca.php` entrega favicon e imagen al compartir por defecto.
 
 Pendientes menores detectados:
