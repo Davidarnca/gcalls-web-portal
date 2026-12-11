@@ -333,7 +333,7 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
-Migración H4 PR B (`migrations/2026-12-11_h4_limites_intentos.sql`): tabla `limites_intentos`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **pendiente de correr en la BD local** (respaldar antes).
+Migración H4 PR B (`migrations/2026-12-11_h4_limites_intentos.sql`): tabla `limites_intentos`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 11/12**.
 Migración H3 PR C (`migrations/2026-12-10_h3_cotizaciones_envio.sql`): `fecha_envio` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H3 (`migrations/2026-12-10_h3_cotizaciones.sql`): `usuario_id` y `fecha_actualizacion` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 28/11** (MySQL 26.7.0).
