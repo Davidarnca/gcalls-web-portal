@@ -15,6 +15,8 @@ export interface ContactoPayload {
   telefono: string;
   mensaje: string;
   servicio_interes?: number;
+  verificacion_extra?: string;         // Antispam: campo trampa (vacío = persona)
+  tiempo_llenado?: number;             // Antispam: segundos entre abrir y enviar (< 3 = bot)
 }
 
 // ── Respuesta genérica de la API ─────────────────────────────────────────────

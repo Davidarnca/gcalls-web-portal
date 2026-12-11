@@ -14,6 +14,7 @@ require_once __DIR__ . '/../config/cors.php';
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/helpers.php';
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/limites.php';
 
 // Solo aceptamos POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -32,6 +33,17 @@ if ($email === '' || $password === '' || filter_var($email, FILTER_VALIDATE_EMAI
 
 try {
     $pdo = get_db_connection();
+    $ip  = limites_ip_cliente();
+
+    // Límite de intentos: se revisa ANTES de verificar la contraseña, y aplica
+    // igual exista o no el correo (no permite averiguar qué cuentas existen).
+    $espera = max(
+        limites_segundos_bloqueo($pdo, 'login_email', $email),
+        limites_segundos_bloqueo($pdo, 'login_ip', $ip)
+    );
+    if ($espera > 0) {
+        limites_responder_429($espera, 'Demasiados intentos fallidos. Intenta de nuevo en %s.');
+    }
 
     $stmt = $pdo->prepare(
         'SELECT id, nombre, email, password_hash, rol FROM usuarios WHERE email = :email LIMIT 1'
@@ -41,8 +53,14 @@ try {
 
     // Mensaje uniforme para prevenir enumeración de usuarios
     if (!$user || !password_verify($password, (string) $user['password_hash'])) {
+        limites_registrar($pdo, 'login_email', $email);
+        limites_registrar($pdo, 'login_ip', $ip);
         json_response(false, 'Credenciales inválidas.', httpCode: 401);
     }
+
+    // Login correcto: se reinicia el contador de ese correo (el de la IP se
+    // conserva, para que una cuenta válida no sirva para "lavar" la IP).
+    limites_limpiar($pdo, 'login_email', $email);
 
     // 1. Iniciar contexto de sesión seguro
     start_secure_session();
