@@ -43,7 +43,7 @@ Vite copia `public/` a `dist/`, así que **la API PHP (`public/api`) también se
 `public/.htaccess` (H4 PR C) también viaja así: rutas de React → `index.html` (recargar o entrar directo a `/admin/...`
 funciona), `/api/` y `/assets/` nunca se reescriben (lo que no existe da 404 real), archivos ocultos → 403 (salvo
 `/.well-known/` para el SSL), sin listado de carpetas, cabeceras `nosniff` y `X-Frame-Options: SAMEORIGIN`. **No fuerza
-HTTPS** a propósito (se decide tras revisar cPanel). Probado con Apache 2.4 + `AllowOverride All`; LiteSpeed no se probó.
+HTTPS** a propósito (se decide tras revisar cPanel). Probado con Apache 2.4 + `AllowOverride All` y **verificado en producción el 11/12: el hosting usa LiteSpeed** (las rutas `/admin/login` abren directo y los archivos ocultos dan 403).
 El modo mantenimiento sigue activo en producción: el build de Actions no define `VITE_MAINTENANCE_MODE`.
 **Push o merge a `main` = despliegue a producción.** Nunca hacerlo sin aprobación explícita.
 Las migraciones de `migrations/` **no** se ejecutan solas: se corren a mano en cada base de datos.
@@ -335,7 +335,7 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
 | H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS · PR #16 (C): estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (fusionados 10/12) | ✅ Cerrado |
-| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR C: `.htaccess` (rutas SPA, ocultos, cabeceras) · BD y `.env` en el hosting, zona horaria, backups, retiro de mantenimiento, manuales | En curso (PR C en revisión) |
+| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR #19 (C): `.htaccess` (rutas SPA, ocultos, cabeceras; fusionado 11/12) · BD y `.env` de producción montados el 11/12 (ver nota de Producción) · pendientes: datos reales del cliente, HTTPS, contraseñas definitivas y reemplazo del admin temporal, backups periódicos (BD + `storage/medios/`), retiro de mantenimiento, manuales | En curso |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
@@ -344,8 +344,19 @@ Migración H3 PR C (`migrations/2026-12-10_h3_cotizaciones_envio.sql`): `fecha_e
 Migración H3 (`migrations/2026-12-10_h3_cotizaciones.sql`): `usuario_id` y `fecha_actualizacion` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H2 (`migrations/2026-11-28_h2_crm_leads.sql`): probada en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 28/11** (MySQL 26.7.0).
 La BD local tiene GTID: respaldar con `mysqldump ... --single-transaction --set-gtid-purged=OFF` (sin eso, restaurar en el mismo servidor falla).
-Producción (verificado 23/11, PHP 8.3): sin BD ni `.env` aún (al crearlos, correr `schema.sql` y **todas** las migraciones, incluida `limites_intentos`, antes de usar login o formulario); la API responde 503 controlado ("No se pudo conectar
-con la base de datos"); `marca.php` entrega favicon e imagen al compartir por defecto.
+Producción (montada el 11/12, PHP 8.3, **MariaDB 10.5.21**, hosting LiteSpeed): base `gcalls_db` y usuario `gcalls_app` con **solo SELECT, INSERT, UPDATE y DELETE**
+(cPanel antepone `gcalls_` a los nombres); `.env` en `/home/gcalls/.env` (fuera de `public_html`, permisos 600) con `DB_*` y `SMTP_*`; `storage/medios/` se crea sola
+con la primera imagen subida. Verificado ese día: `/api/contenidos.php?seccion=global` responde 200, login real en `/admin/login`, POST a `/api/contactos.php` guarda el
+lead y el correo llega a `contacto@gcallssas.com` (bandeja de entrada); el lead de prueba se borró y se hizo un respaldo de la BD. Contiene 8 tablas, 6 servicios y **un
+administrador temporal (`admin@gcalls.com`, correo inexistente: sin recuperación) que hay que reemplazar por las cuentas definitivas con `UPDATE`, no con `DELETE`**
+(cotizaciones, notas e historial guardan el autor). El modo mantenimiento sigue activo.
+**El cPanel del cliente no tiene Terminal:** `scripts/create_admin.php` y `scripts/seed_servicios.php` no se pueden correr allá. Se hizo así: la base se instaló por
+phpMyAdmin (Importar) con un archivo generado a partir de `schema.sql` **sin** `CREATE DATABASE`/`USE` ni el procedimiento `gcalls_add_index` (los 10 índices como `CREATE INDEX`
+directos; `schema.sql` exige MySQL ≥ 8.0.29 y el hosting es MariaDB). Ya incluye lo de todas las migraciones, así que **una base nueva no necesita correrlas**, y solo sirve
+para una base vacía. Ese archivo, el SQL de siembra de los 6 servicios (`INSERT IGNORE`) y los respaldos están **fuera del repo** (`C:\Proyectos\gcalls-sas\`); el administrador se creó con
+un `INSERT` en `usuarios` con un hash `password_hash` generado en local (en PowerShell con `Read-Host -AsSecureString` y una variable de entorno temporal: leer por STDIN
+generó el hash de una contraseña vacía). Las **migraciones nuevas** sí hay que correrlas a mano en producción, desde phpMyAdmin (pestaña SQL) con la base seleccionada.
+Zona horaria **verificada**: el MySQL del hosting devuelve hora de Colombia (`@@time_zone=SYSTEM`, `-05`), no hace falta ajuste.
 
 Pendientes menores detectados:
 - Datos reales del cliente por cargar desde el panel (razón social, NIT, correo, teléfonos, dirección, horario, redes).
@@ -360,5 +371,8 @@ Pendientes menores detectados:
 - Leads: consulta redundante de `fecha_registro` tras INSERT (M-01). (Paginación y filtros, M-03: resueltos en H2 PR A.)
 - Aviso de próxima acción vencida solo visual en el panel (decisión 28/11); sin notificación por correo propia
   (no se usó `enviar_notificacion_lead()` para esto, solo para leads nuevos).
-- Zona horaria: `fecha_registro` y la hora de notas/historial usan `CURRENT_TIMESTAMP` del servidor MySQL. Verificar la
-  zona del MySQL del hosting en H4 (o fijar `time_zone = '-05:00'` en la conexión) para que las horas salgan en hora de Colombia.
+- Zona horaria: `fecha_registro` y la hora de notas/historial usan `CURRENT_TIMESTAMP` del servidor MySQL. Verificado el 11/12 que el hosting
+  ya da hora de Colombia; fijar `time_zone = '-05:00'` en la conexión sería solo un refuerzo opcional (por si el hosting cambia).
+- Producción: reemplazar el administrador temporal, cambiar la contraseña del buzón `contacto@` (actualizar `SMTP_PASS` en el `.env` de producción **y** en el local),
+  decidir si se fuerza HTTPS, y respaldar periódicamente la BD y `/home/gcalls/storage/medios/`.
+- Restos del primer despliegue FTP (30/07) en `/home/gcalls`: `assets/`, `index.html`, `.ftp-deploy-sync-state.json`, etc. Están fuera de `public_html`, no se sirven; limpiar solo con autorización.
