@@ -42,8 +42,10 @@ para la etapa Automation 2.0 y no se tocan en este ciclo.
 Vite copia `public/` a `dist/`, así que **la API PHP (`public/api`) también se publica**.
 `public/.htaccess` (H4 PR C) también viaja así: rutas de React → `index.html` (recargar o entrar directo a `/admin/...`
 funciona), `/api/` y `/assets/` nunca se reescriben (lo que no existe da 404 real), archivos ocultos → 403 (salvo
-`/.well-known/` para el SSL), sin listado de carpetas, cabeceras `nosniff` y `X-Frame-Options: SAMEORIGIN`. **No fuerza
-HTTPS** a propósito (se decide tras revisar cPanel). Probado con Apache 2.4 + `AllowOverride All` y **verificado en producción el 11/12: el hosting usa LiteSpeed** (las rutas `/admin/login` abren directo y los archivos ocultos dan 403).
+`/.well-known/` para el SSL), sin listado de carpetas, cabeceras `nosniff` y `X-Frame-Options: SAMEORIGIN`. **Fuerza
+HTTPS** (H4 PR D): redirección 301 de HTTP a HTTPS para todo el sitio y la API, salvo `/.well-known/` (la validación de AutoSSL no
+debe redirigirse); se decide por `%{HTTPS}`, así que **si algún día se pone Cloudflare u otro proxy que termine el TLS hay que revisar
+esa regla (riesgo de bucle)**. Sin HSTS a propósito (evaluar cuando el sitio esté estable). Probado con Apache 2.4 + `AllowOverride All` y **verificado en producción el 11/12: el hosting usa LiteSpeed** (las rutas `/admin/login` abren directo y los archivos ocultos dan 403).
 El modo mantenimiento sigue activo en producción: el build de Actions no define `VITE_MAINTENANCE_MODE`.
 **Push o merge a `main` = despliegue a producción.** Nunca hacerlo sin aprobación explícita.
 Las migraciones de `migrations/` **no** se ejecutan solas: se corren a mano en cada base de datos.
@@ -335,7 +337,7 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
 | H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS · PR #16 (C): estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (fusionados 10/12) | ✅ Cerrado |
-| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR #19 (C): `.htaccess` (rutas SPA, ocultos, cabeceras; fusionado 11/12) · BD y `.env` de producción montados el 11/12 (ver nota de Producción) · pendientes: datos reales del cliente, HTTPS, contraseñas definitivas y reemplazo del admin temporal, backups periódicos (BD + `storage/medios/`), retiro de mantenimiento, manuales | En curso |
+| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR #19 (C): `.htaccess` (rutas SPA, ocultos, cabeceras; fusionado 11/12) · BD y `.env` de producción montados el 11/12 (ver nota de Producción) · PR D: HTTPS forzado en `.htaccess` (pendiente de fusionar) · pendientes: datos reales del cliente, contraseñas definitivas y reemplazo del admin temporal, backups periódicos (BD + `storage/medios/`), retiro de mantenimiento, manuales | En curso |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
@@ -374,5 +376,8 @@ Pendientes menores detectados:
 - Zona horaria: `fecha_registro` y la hora de notas/historial usan `CURRENT_TIMESTAMP` del servidor MySQL. Verificado el 11/12 que el hosting
   ya da hora de Colombia; fijar `time_zone = '-05:00'` en la conexión sería solo un refuerzo opcional (por si el hosting cambia).
 - Producción: reemplazar el administrador temporal, cambiar la contraseña del buzón `contacto@` (actualizar `SMTP_PASS` en el `.env` de producción **y** en el local),
-  decidir si se fuerza HTTPS, y respaldar periódicamente la BD y `/home/gcalls/storage/medios/`.
+  y respaldar periódicamente la BD y `/home/gcalls/storage/medios/`.
+- HTTPS (21/12): AutoSSL valida los 10 dominios del cPanel (incluidos `gcallssas.com` y `www.gcallssas.com`), vence el 30/01/2027 y se renueva
+  solo; sin forzar, el sitio también respondía por HTTP («No seguro»). Tras fusionar el PR D, comprobar en producción que `http://gcallssas.com` y
+  `http://www.gcallssas.com` saltan a `https://` con candado, y revisar en cPanel → SSL/TLS Status que la renovación de enero siga en verde.
 - Restos del primer despliegue FTP (30/07) en `/home/gcalls`: `assets/`, `index.html`, `.ftp-deploy-sync-state.json`, etc. Están fuera de `public_html`, no se sirven; limpiar solo con autorización.

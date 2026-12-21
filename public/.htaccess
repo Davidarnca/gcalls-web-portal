@@ -8,14 +8,22 @@
 #    para que funcionen al recargar o al entrar directo. /api/ y /assets/ nunca se
 #    reescriben: lo que no existe ahí da 404 real (no HTML con estado 200).
 # 4. Cabeceras básicas de seguridad.
-#
-# No fuerza HTTPS a propósito: se decide aparte tras revisar cPanel (evita bucles).
+# 5. HTTP → HTTPS (301) para todo el sitio, incluida la API, salvo /.well-known/
+#    (la validación de AutoSSL por HTTP no debe redirigirse, o la renovación puede fallar).
+#    Se decide por %{HTTPS}: no hay proxy delante del hosting. Si algún día se pone
+#    Cloudflare u otro proxy que termine el TLS, revisar esta regla (riesgo de bucle).
+#    Sin HSTS a propósito: se evaluará cuando el sitio esté estable.
 
 Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /
+
+    # 5. HTTP → HTTPS (la validación del certificado SSL queda fuera)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
     # 2. Ocultos → 403 (excepto la validación SSL)
     RewriteCond %{REQUEST_URI} !^/\.well-known/
