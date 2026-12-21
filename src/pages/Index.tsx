@@ -186,8 +186,8 @@ const Index = () => {
                     );
                   })}
                 </CarouselContent>
-                <CarouselPrevious className="hidden md:flex -left-4 lg:-left-12" />
-                <CarouselNext className="hidden md:flex -right-4 lg:-right-12" />
+                <CarouselPrevious className="hidden md:flex -left-4 lg:-left-8" />
+                <CarouselNext className="hidden md:flex -right-4 lg:-right-8" />
 
                 {/* Dots indicators */}
                 <div className="flex justify-center gap-2 mt-8">

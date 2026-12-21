@@ -70,6 +70,7 @@ const StepCarousel = ({ items }: { items: { title: string, text: string }[] }) =
         {/* Flecha Izquierda: Solo visible en Desktop (md) */}
         <button 
           onClick={prevSlide} 
+          aria-label="Paso anterior"
           className="hidden md:flex p-2 text-slate-400 hover:text-primary transition-colors rounded-full hover:bg-slate-50"
         >
           <ChevronLeft size={20} />
@@ -92,6 +93,7 @@ const StepCarousel = ({ items }: { items: { title: string, text: string }[] }) =
         {/* Flecha Derecha: Solo visible en Desktop (md) */}
         <button 
           onClick={nextSlide} 
+          aria-label="Paso siguiente"
           className="hidden md:flex p-2 text-slate-400 hover:text-primary transition-colors rounded-full hover:bg-slate-50"
         >
           <ChevronRight size={20} />
