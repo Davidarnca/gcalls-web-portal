@@ -1,12 +1,11 @@
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { listarLeads } from "@/lib/api/admin-contactos";
 import { listarCotizaciones } from "@/lib/api/admin-cotizaciones";
-import { useAuth } from "@/contexts/AuthContext";
-import { Button } from "@/components/ui/button";
+import { listarServiciosAdmin } from "@/lib/api/admin-servicios";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, FileText, Briefcase, LogOut } from "lucide-react";
+import { Users, FileText, Briefcase } from "lucide-react";
 
 /** Resumen real de contactos: total, nuevos y próximas acciones vencidas o para hoy (solo leads abiertos) */
 const TarjetaContactos: React.FC = () => {
@@ -106,17 +105,48 @@ const TarjetaCotizaciones: React.FC = () => {
   );
 };
 
-const Dashboard = () => {
-  const { logout } = useAuth();
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    logout();
-    navigate("/admin/login");
-  };
+/** Resumen real de servicios: cuántos están publicados en el sitio */
+const TarjetaServicios: React.FC = () => {
+  const resumen = useQuery({
+    queryKey: ["admin-servicios", { resumen: true }],
+    queryFn: listarServiciosAdmin,
+    retry: false,
+  });
+  const servicios = resumen.data;
+  const publicados = servicios ? servicios.filter((s) => s.activo).length : null;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-8">
+    <Card className="border-t-4 border-t-[#2b358e] shadow-sm">
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-medium text-slate-600">Servicios</CardTitle>
+        <Briefcase className="h-4 w-4 text-[#2b358e]" />
+      </CardHeader>
+      <CardContent>
+        {resumen.isPending ? (
+          <div className="h-8 w-16 rounded bg-slate-100 animate-pulse" aria-label="Cargando resumen de servicios" />
+        ) : servicios && publicados !== null ? (
+          <>
+            <Link to="/admin/servicios" className="text-2xl font-bold text-slate-800 hover:underline">
+              {publicados}
+            </Link>
+            <p className="text-xs text-muted-foreground mt-1">
+              {publicados} de {servicios.length} {publicados === 1 ? "publicado" : "publicados"} en el sitio
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="text-2xl font-bold text-slate-400">--</div>
+            <p className="text-xs text-muted-foreground mt-1">No se pudo cargar el resumen</p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+const Dashboard = () => {
+  return (
+    <div className="p-4 md:p-8">
       <div className="max-w-6xl mx-auto space-y-8">
         {/* Encabezado */}
         <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-lg shadow-sm border">
@@ -124,39 +154,20 @@ const Dashboard = () => {
             <h1 className="text-3xl font-bold text-[#2b358e]">Dashboard</h1>
             <p className="text-muted-foreground mt-1">Bienvenido al panel administrativo de G-Calls.</p>
           </div>
-          <Button
-            variant="outline"
-            onClick={handleLogout}
-            className="text-[#e84e1b] border-[#e84e1b] hover:bg-[#e84e1b]/10 transition-colors"
-          >
-            <LogOut className="mr-2 h-4 w-4" />
-            Cerrar sesión
-          </Button>
         </header>
 
         {/* Descripción */}
         <section className="bg-white p-6 rounded-lg shadow-sm border">
           <p className="text-slate-600">
-            Desde este panel podrás gestionar posteriormente los contenidos, usuarios y procesos administrativos
-            de la plataforma. Por ahora, las siguientes secciones se encuentran en construcción.
+            Desde este panel gestionas los contactos que llegan por el formulario del sitio, preparas y envías
+            cotizaciones, decides qué servicios se publican y editas los textos e imágenes de cada sección.
           </p>
         </section>
 
-        {/* Tarjetas de Resumen (Mocks) */}
+        {/* Tarjetas de resumen con datos reales */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <TarjetaContactos />
-
-          <Card className="border-t-4 border-t-[#2b358e] shadow-sm">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-slate-600">Servicios</CardTitle>
-              <Briefcase className="h-4 w-4 text-[#2b358e]" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-slate-400">--</div>
-              <p className="text-xs text-muted-foreground mt-1">Próximamente</p>
-            </CardContent>
-          </Card>
-
+          <TarjetaServicios />
           <TarjetaCotizaciones />
         </div>
       </div>

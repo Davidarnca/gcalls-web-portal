@@ -86,7 +86,7 @@ src/
   lib/leads.ts                 # Estados del lead (= LEADS_ESTADOS en PHP), etiquetas, colores, fechas, situacionAccion(), describirCambio()
   lib/api/*.mock.ts            # Mocks DEV (import dinámico)
   contexts/AuthContext.tsx     # Sesión real contra /api/auth/*; usuario y csrfToken en memoria
-  components/admin/            # AdminLayout, AdminSidebar, AdminNavbar, ProtectedRoute, ContenidosTabs, SelectorIcono, CampoImagen,
+  components/admin/            # AdminLayout, AdminSidebar, AdminNavbar, AdminNavLinks (menú único: escritorio y móvil), ProtectedRoute, ContenidosTabs, SelectorIcono, CampoImagen,
                                # PiezasEditor + useEditorContenido (base de los editores nuevos de secciones del CMS)
   components/Mantenimiento.tsx # Pantalla de mantenimiento
   pages/                       # Páginas públicas
@@ -248,7 +248,11 @@ campos son opcionales (sin ellos solo aplica el límite por IP); un `tiempo_llen
 
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
-"Guardar" se pierde cuando aparece un error al salir del campo.
+"Guardar" se pierde cuando aparece un error al salir del campo. Las páginas dentro del `<Outlet />` tampoco usan
+`min-h-screen` (el Dashboard lo tenía y dejaba un scroll sobrante). **Menú móvil:** por debajo de `md` la barra lateral
+se oculta y el botón de la barra superior abre un `Sheet` (izquierda) con los mismos enlaces (`AdminNavLinks`, una sola
+lista para los dos); se cierra al elegir una opción, al cambiar la ruta (incluido «atrás»), con Escape, al tocar fuera
+y al pasar a escritorio. Con el menú abierto, Radix marca el resto de la página con `aria-hidden`.
 
 **Servicios:** el diseño no es libre. El panel elige ícono y tema de listas cerradas que deben ser
 **idénticas** en `public/api/config/servicios.php` y en `src/lib/iconos.ts` / `src/lib/servicios.ts`.
@@ -363,9 +367,8 @@ Zona horaria **verificada**: el MySQL del hosting devuelve hora de Colombia (`@@
 Pendientes menores detectados:
 - Datos reales del cliente por cargar desde el panel (razón social, NIT, correo, teléfonos, dirección, horario, redes).
 - Cotizaciones: IVA 19 %, vigencia 30 días y texto de condiciones son ejemplos; ajustar con los valores reales del cliente.
-- Placeholder del login muestra el correo real del admin.
-- Barra lateral del panel oculta en móvil (`hidden md:flex`): sin navegación en pantallas pequeñas.
-- Dashboard con un segundo botón "Cerrar sesión", tarjeta de Servicios en «Próximamente» y texto de «secciones en construcción». (La etiqueta «PRÓXIMAMENTE» de la barra lateral se retiró en H3 PR C.)
+- (Resueltos en `fix/panel-detalles`: placeholder del login con un correo real, panel sin menú en móvil, y Dashboard con un segundo
+  «Cerrar sesión», tarjeta de Servicios en «Próximamente» y texto de «secciones en construcción». Servicios ahora muestra «N de 6 publicados».)
 - Footer: formulario de newsletter sin funcionalidad.
 - Inicio: la sección "Nuestros Aliados" (empresas, cifras y testimonios) se retiró por no ser real (PR #4).
   Volverá como sección editable cuando el cliente entregue datos reales y autorización de uso de logos y testimonios.

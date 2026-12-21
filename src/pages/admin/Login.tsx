@@ -58,7 +58,7 @@ const Login = () => {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="admin@gcalls.com"
+                  placeholder="tucorreo@empresa.com"
                   className="pl-9"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}

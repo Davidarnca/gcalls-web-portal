@@ -5,7 +5,13 @@ import { LogOut, UserCircle, Menu, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 
-const AdminNavbar: React.FC = () => {
+interface AdminNavbarProps {
+  /** Abre el menú móvil (solo existe por debajo de md) */
+  onAbrirMenu?: () => void;
+  menuAbierto?: boolean;
+}
+
+const AdminNavbar: React.FC<AdminNavbarProps> = ({ onAbrirMenu, menuAbierto = false }) => {
   const { user, logout } = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const navigate = useNavigate();
@@ -47,8 +53,12 @@ const AdminNavbar: React.FC = () => {
     <header className="bg-white border-b shadow-sm h-16 flex items-center justify-between px-4 md:px-6 sticky top-0 z-10">
       <div className="flex items-center gap-3">
         <button
+          type="button"
+          onClick={onAbrirMenu}
           className="md:hidden text-slate-500 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200 rounded p-1"
           aria-label="Abrir menú"
+          aria-haspopup="dialog"
+          aria-expanded={menuAbierto}
         >
           <Menu className="h-6 w-6" />
         </button>
