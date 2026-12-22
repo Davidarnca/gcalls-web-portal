@@ -341,7 +341,7 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
 | H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS · PR #16 (C): estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (fusionados 10/12) | ✅ Cerrado |
-| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR #19 (C): `.htaccess` (rutas SPA, ocultos, cabeceras; fusionado 11/12) · BD y `.env` de producción montados el 11/12 (ver nota de Producción) · PR D: HTTPS forzado en `.htaccess` (pendiente de fusionar) · pendientes: datos reales del cliente, contraseñas definitivas y reemplazo del admin temporal, backups periódicos (BD + `storage/medios/`), retiro de mantenimiento, manuales | En curso |
+| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR #19 (C): `.htaccess` (rutas SPA, ocultos, cabeceras; fusionado 11/12) · BD y `.env` de producción montados el 11/12 (ver nota de Producción) · PR #21 (D): HTTPS forzado en `.htaccess` y PR #22: menú móvil, placeholder del login y limpieza del Dashboard (fusionados y verificados en producción el 21/12) · pendientes: datos reales del cliente, contraseñas definitivas y reemplazo del admin temporal, backups periódicos (BD + `storage/medios/`), retiro de mantenimiento, manuales | En curso |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
@@ -367,8 +367,6 @@ Zona horaria **verificada**: el MySQL del hosting devuelve hora de Colombia (`@@
 Pendientes menores detectados:
 - Datos reales del cliente por cargar desde el panel (razón social, NIT, correo, teléfonos, dirección, horario, redes).
 - Cotizaciones: IVA 19 %, vigencia 30 días y texto de condiciones son ejemplos; ajustar con los valores reales del cliente.
-- (Resueltos en `fix/panel-detalles`: placeholder del login con un correo real, panel sin menú en móvil, y Dashboard con un segundo
-  «Cerrar sesión», tarjeta de Servicios en «Próximamente» y texto de «secciones en construcción». Servicios ahora muestra «N de 6 publicados».)
 - Footer: formulario de newsletter sin funcionalidad.
 - Inicio: la sección "Nuestros Aliados" (empresas, cifras y testimonios) se retiró por no ser real (PR #4).
   Volverá como sección editable cuando el cliente entregue datos reales y autorización de uso de logos y testimonios.
@@ -381,6 +379,8 @@ Pendientes menores detectados:
 - Producción: reemplazar el administrador temporal, cambiar la contraseña del buzón `contacto@` (actualizar `SMTP_PASS` en el `.env` de producción **y** en el local),
   y respaldar periódicamente la BD y `/home/gcalls/storage/medios/`.
 - HTTPS (21/12): AutoSSL valida los 10 dominios del cPanel (incluidos `gcallssas.com` y `www.gcallssas.com`), vence el 30/01/2027 y se renueva
-  solo; sin forzar, el sitio también respondía por HTTP («No seguro»). Tras fusionar el PR D, comprobar en producción que `http://gcallssas.com` y
-  `http://www.gcallssas.com` saltan a `https://` con candado, y revisar en cPanel → SSL/TLS Status que la renovación de enero siga en verde.
+  solo. La redirección (PR #21) está **verificada en producción con LiteSpeed**: `curl.exe -I http://gcallssas.com` y `http://www.gcallssas.com`
+  responden `301` con `Location: https://…` y `https://gcallssas.com` responde `200`. Pendiente: revisar en cPanel → SSL/TLS Status que la
+  renovación de enero siga en verde. **Para probarlo usar `curl.exe -I`, no solo el navegador:** Chrome reutiliza la página en caché al
+  escribir una dirección del historial y no muestra la redirección (con `?algo=1` al final sí llega al servidor).
 - Restos del primer despliegue FTP (30/07) en `/home/gcalls`: `assets/`, `index.html`, `.ftp-deploy-sync-state.json`, etc. Están fuera de `public_html`, no se sirven; limpiar solo con autorización.
