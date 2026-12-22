@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Mail, Phone, MapPin, Linkedin, Facebook, Instagram, Send, Clock } from "lucide-react";
+import { Mail, Phone, MapPin, Linkedin, Facebook, Instagram, Clock } from "lucide-react";
 import footerLogo from "@/assets/footer-logo.png";
 import footerSeparator from "@/assets/favicon.png";
 import {
@@ -56,21 +56,6 @@ const Footer = () => {
               G-Calls S.A.S transforma empresas hacia la sostenibilidad con soluciones integrales en 
               cadena de abastecimiento, gestión ambiental, seguridad y responsabilidad social.
             </p>
-
-            {/* Newsletter */}
-            <div className="space-y-2 md:space-y-3">
-              <h3 className="text-white font-semibold text-sm md:text-base lg:text-lg">Recibe Tips de Sostenibilidad</h3>
-              <div className="flex gap-2">
-                <input 
-                  type="email" 
-                  placeholder="Soluciones sostenibles en tu inbox"
-                  className="flex-1 px-3 md:px-4 py-2 md:py-2.5 bg-blue-950/30 border border-blue-800/30 rounded-lg text-xs md:text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-primary transition-colors"
-                />
-                <button className="px-3 md:px-4 py-2 md:py-2.5 bg-primary hover:bg-primary/90 rounded-lg transition-colors flex-shrink-0">
-                  <Send size={16} className="text-white md:w-[18px] md:h-[18px]" />
-                </button>
-              </div>
-            </div>
           </div>
 
           {/* Navigation Links */}
@@ -80,7 +65,7 @@ const Footer = () => {
               {[
                 { label: "Inicio", path: "/" },
                 { label: "Principios", path: "/decalogo" },
-                { label: "Quiénes Somos", path: "/quiénes-somos" },
+                { label: "Quiénes Somos", path: "/quienes-somos" },
                 { label: "Nuestros Mercados", path: "/nuestros-mercados" },
                 { label: "Qué Gestionamos", path: "/que-gestionamos" },
                 { label: "Contactos", path: "/contactos" }
