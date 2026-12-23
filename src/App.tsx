@@ -36,6 +36,8 @@ import AdminContenidoMercados from "./pages/admin/ContenidoMercados";
 import AdminContenidoQueGestionamos from "./pages/admin/ContenidoQueGestionamos";
 import AdminServicios from "./pages/admin/Servicios";
 import AdminServicioEditar from "./pages/admin/ServicioEditar";
+import AdminUsuarios from "./pages/admin/Usuarios";
+import AdminMiCuenta from "./pages/admin/MiCuenta";
 import ServicioDetalle from "./pages/ServicioDetalle";
 
 // Evaluación segura del flag de mantenimiento con fallback defensivo
@@ -81,6 +83,8 @@ const App = () => {
                   <Route path="contenidos/equipo" element={<AdminContenidoEquipo />} />
                   <Route path="servicios" element={<AdminServicios />} />
                   <Route path="servicios/:id" element={<AdminServicioEditar />} />
+                  <Route path="usuarios" element={<AdminUsuarios />} />
+                  <Route path="mi-cuenta" element={<AdminMiCuenta />} />
                 </Route>
               </Route>
 

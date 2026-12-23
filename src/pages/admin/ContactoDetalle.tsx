@@ -307,7 +307,7 @@ const ContactoDetalle: React.FC = () => {
   const { notas, historial, hoy } = ficha.data;
   const cotizaciones = ficha.data.cotizaciones ?? [];
   const situacion = situacionAccion(lead, hoy);
-  const asignables: UsuarioResumen[] = (usuarios.data ?? []).filter((u) => u.rol === "admin" || u.rol === "editor");
+  const asignables: UsuarioResumen[] = (usuarios.data ?? []).filter((u) => u.activo && (u.rol === "admin" || u.rol === "editor"));
   const responsableFueraDeLista = lead.responsable_id !== null && !asignables.some((u) => u.id === lead.responsable_id);
   const guardandoAccion = actualizar.isPending && actualizar.variables && "proxima_accion" in actualizar.variables;
   const erroresAccion = formAccion.formState.errors;
@@ -577,7 +577,7 @@ const ContactoDetalle: React.FC = () => {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Solo usuarios administradores o editores.</p>
+              <p className="text-xs text-muted-foreground">Solo usuarios activos, administradores o editores.</p>
             </div>
 
             {/* Próxima acción */}

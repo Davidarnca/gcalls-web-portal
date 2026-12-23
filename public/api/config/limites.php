@@ -5,6 +5,7 @@
  * Contadores por ventana fija guardados en la tabla `limites_intentos`:
  *   - login_email:  fallos de login por correo  (frena adivinar la clave de una cuenta)
  *   - login_ip:     fallos de login por IP      (frena probar muchos correos desde un equipo)
+ *   - clave_usuario: fallos con la contraseña actual al cambiar la propia, por usuario
  *   - contacto_ip:  envíos del formulario por IP (frena envíos masivos)
  *
  * Al alcanzar el máximo dentro de la ventana, la clave queda bloqueada durante
@@ -24,6 +25,7 @@ declare(strict_types=1);
 const LIMITES_REGLAS = [
     'login_email' => ['max' => 5,  'ventana' => 900, 'bloqueo' => 900],
     'login_ip'    => ['max' => 20, 'ventana' => 900, 'bloqueo' => 900],
+    'clave_usuario' => ['max' => 5, 'ventana' => 900, 'bloqueo' => 900],
     'contacto_ip' => ['max' => 5,  'ventana' => 600, 'bloqueo' => 600],
 ];
 

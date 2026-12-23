@@ -11,6 +11,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/db.php';
 
 /** Nombre de la cookie de sesión del panel administrativo. */
 const GCALLS_SESSION_NAME = 'GCALLS_SESSID';
@@ -91,7 +92,10 @@ function destroy_session(): void
 
 /**
  * Comprueba si existe una sesión autenticada válida y activa.
- * Evalúa el timeout por inactividad de 2 horas y la duración máxima de 8 horas desde el login.
+ * Evalúa el timeout por inactividad de 2 horas y la duración máxima de 8 horas desde el login,
+ * y confirma en la BD que la cuenta sigue activa: el rol, el nombre y el correo salen siempre de
+ * ahí, así que un cambio hecho por un administrador surte efecto en la siguiente solicitud.
+ * Si la BD falla responde 503/500 sin destruir la sesión.
  *
  * @return array|null  Datos del usuario autenticado o null si no hay sesión válida.
  */
@@ -123,16 +127,46 @@ function check_auth(): ?array
         return null;
     }
 
+    $cuenta = auth_cuenta((int) $_SESSION['user_id']);
+
+    // Las sesiones creadas antes de este control no guardan la versión: valen mientras la cuenta
+    // siga en la inicial (nadie queda expulsado al desplegar el cambio)
+    $version = (int) ($_SESSION['sesion_version'] ?? 1);
+
+    if ($cuenta === null || (int) $cuenta['activo'] !== 1 || (int) $cuenta['sesion_version'] !== $version) {
+        // Cuenta inexistente, desactivada o con contraseña cambiada desde que se abrió la sesión
+        destroy_session();
+        return null;
+    }
+
     // Renovar marca de tiempo de última actividad
     $_SESSION['last_activity'] = $now;
 
     return [
         'id'         => (int) $_SESSION['user_id'],
-        'email'      => (string) ($_SESSION['user_email'] ?? ''),
-        'nombre'     => (string) ($_SESSION['user_nombre'] ?? ''),
-        'rol'        => (string) ($_SESSION['user_rol'] ?? 'viewer'),
+        'email'      => (string) $cuenta['email'],
+        'nombre'     => (string) $cuenta['nombre'],
+        'rol'        => (string) $cuenta['rol'],
         'csrf_token' => (string) ($_SESSION['csrf_token'] ?? ''),
     ];
+}
+
+/** Datos vigentes de una cuenta (sin el hash), o null si ya no existe. */
+function auth_cuenta(int $id): ?array
+{
+    try {
+        $stmt = get_db_connection()->prepare(
+            'SELECT nombre, email, rol, activo, sesion_version FROM usuarios WHERE id = :id'
+        );
+        $stmt->execute(['id' => $id]);
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $fila === false ? null : $fila;
+    } catch (PDOException $e) {
+        error_log('[G-Calls Auth] PDOException: ' . $e->getMessage());
+        json_response(false, 'Error interno del servidor.', httpCode: 500);
+    } catch (RuntimeException) {
+        json_response(false, 'No se pudo conectar con la base de datos.', httpCode: 503);
+    }
 }
 
 /**

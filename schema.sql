@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
                   'editor',
                   'viewer'
                 ) NOT NULL DEFAULT 'viewer'              COMMENT 'Rol de acceso: admin=acceso total, editor=contenido y leads, viewer=solo lectura',
+  activo        TINYINT(1)       NOT NULL DEFAULT 1      COMMENT '1 = puede entrar al panel; 0 = desactivado (no se borra)',
+  sesion_version INT UNSIGNED    NOT NULL DEFAULT 1      COMMENT 'Sube al cambiar la contrasena o desactivar: cierra las sesiones abiertas',
   creado_en     DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Fecha y hora de creacion del registro',
 
   -- Clave primaria
@@ -319,7 +321,7 @@ CREATE TABLE IF NOT EXISTS leads_historial (
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS limites_intentos (
   clave            CHAR(64)      NOT NULL               COMMENT 'SHA-256 de tipo + valor (IP o correo); nunca el valor en claro',
-  tipo             VARCHAR(20)   NOT NULL               COMMENT 'login_email, login_ip o contacto_ip',
+  tipo             VARCHAR(20)   NOT NULL               COMMENT 'login_email, login_ip, clave_usuario o contacto_ip',
   intentos         INT UNSIGNED  NOT NULL DEFAULT 0     COMMENT 'Intentos dentro de la ventana actual',
   ventana_inicio   INT UNSIGNED  NOT NULL               COMMENT 'Inicio de la ventana (segundos Unix)',
   bloqueado_hasta  INT UNSIGNED  NOT NULL DEFAULT 0     COMMENT 'Bloqueado hasta este instante (segundos Unix); 0 = sin bloqueo',

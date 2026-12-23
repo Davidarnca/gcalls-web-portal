@@ -134,8 +134,8 @@ const MOCK_LEADS: Lead[] = [
 ];
 
 const MOCK_USUARIOS: UsuarioResumen[] = [
-  { id: 1, nombre: "Admin de prueba", rol: "admin" },
-  { id: 2, nombre: "Editora de prueba", rol: "editor" },
+  { id: 1, nombre: "Admin de prueba", rol: "admin", activo: true },
+  { id: 2, nombre: "Editora de prueba", rol: "editor", activo: true },
 ];
 
 const hoyMock = () => new Date().toISOString().slice(0, 10);
