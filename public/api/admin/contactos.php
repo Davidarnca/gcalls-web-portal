@@ -233,15 +233,16 @@ try {
 
     $pdo = get_db_connection();
 
-    // El responsable debe existir y poder gestionar (admin o editor)
+    // El responsable debe existir, estar activo y poder gestionar (admin o editor)
     $nombreResponsableNuevo = null;
     if (($cambios['responsable_id'] ?? null) !== null) {
-        $stmt = $pdo->prepare('SELECT nombre, rol FROM usuarios WHERE id = :id');
+        $stmt = $pdo->prepare('SELECT nombre, rol, activo FROM usuarios WHERE id = :id');
         $stmt->execute(['id' => $cambios['responsable_id']]);
         $responsable = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($responsable === false || !in_array($responsable['rol'], LEADS_ROLES_RESPONSABLE, true)) {
+        if ($responsable === false || (int) $responsable['activo'] !== 1
+            || !in_array($responsable['rol'], LEADS_ROLES_RESPONSABLE, true)) {
             json_response(false, 'Revisa los campos marcados.', ['errors' => [
-                'responsable_id' => 'El responsable debe ser un usuario administrador o editor.',
+                'responsable_id' => 'El responsable debe ser un usuario activo, administrador o editor.',
             ]], 400);
         }
         $nombreResponsableNuevo = $responsable['nombre'];

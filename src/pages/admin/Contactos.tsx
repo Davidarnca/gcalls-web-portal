@@ -295,7 +295,7 @@ const AdminContactos: React.FC = () => {
                 )}
               {usuarios.data?.map((u) => (
                 <SelectItem key={u.id} value={String(u.id)}>
-                  {u.nombre}
+                  {u.nombre}{u.activo ? "" : " (desactivado)"}
                 </SelectItem>
               ))}
             </SelectContent>

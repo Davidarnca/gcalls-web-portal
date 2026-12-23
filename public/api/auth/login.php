@@ -46,13 +46,13 @@ try {
     }
 
     $stmt = $pdo->prepare(
-        'SELECT id, nombre, email, password_hash, rol FROM usuarios WHERE email = :email LIMIT 1'
+        'SELECT id, nombre, email, password_hash, rol, activo, sesion_version FROM usuarios WHERE email = :email LIMIT 1'
     );
     $stmt->execute([':email' => $email]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    // Mensaje uniforme para prevenir enumeración de usuarios
-    if (!$user || !password_verify($password, (string) $user['password_hash'])) {
+    // Mensaje uniforme para prevenir enumeración de usuarios (también si la cuenta está desactivada)
+    if (!$user || !password_verify($password, (string) $user['password_hash']) || (int) $user['activo'] !== 1) {
         limites_registrar($pdo, 'login_email', $email);
         limites_registrar($pdo, 'login_ip', $ip);
         json_response(false, 'Credenciales inválidas.', httpCode: 401);
@@ -73,10 +73,9 @@ try {
     $now = time();
 
     // 4. Guardar únicamente datos estrictamente necesarios en la sesión
+    //    (nombre, correo y rol no se copian: check_auth() los lee de la BD en cada solicitud)
     $_SESSION['user_id']          = (int) $user['id'];
-    $_SESSION['user_email']       = (string) $user['email'];
-    $_SESSION['user_nombre']      = (string) $user['nombre'];
-    $_SESSION['user_rol']         = (string) $user['rol'];
+    $_SESSION['sesion_version']   = (int) $user['sesion_version'];
     $_SESSION['authenticated_at'] = $now;
     $_SESSION['last_activity']    = $now;
     $_SESSION['csrf_token']       = $csrf_token;

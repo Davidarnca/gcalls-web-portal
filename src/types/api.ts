@@ -152,14 +152,33 @@ export type LeadResponse = ApiResponse<{ lead: Lead }>;
 /** DELETE /api/admin/contactos.php?id= (solo admin; 409 si el lead tiene cotizaciones) */
 export type LeadEliminadoResponse = ApiResponse<null>;
 
-/** GET /api/admin/usuarios.php — para elegir responsable (sin correo ni hash) */
+/** GET /api/admin/usuarios.php — para elegir o filtrar responsable (sin correo ni hash) */
 export interface UsuarioResumen {
   id: number;
   nombre: string;
   rol: UserRol;
+  /** false = desactivado: no puede ser responsable de contactos nuevos */
+  activo: boolean;
 }
 
 export type UsuariosResponse = ApiResponse<{ usuarios: UsuarioResumen[] }>;
+
+/** GET /api/admin/usuarios.php?gestion=1 — pantalla Usuarios (solo admin) */
+export interface UsuarioAdmin extends UsuarioResumen {
+  email: string;      // VARCHAR(180) UNIQUE
+  creado_en: string;  // DATETIME → 'YYYY-MM-DD HH:MM:SS'
+}
+
+/** POST /api/admin/usuarios.php */
+export interface UsuarioCrear {
+  nombre: string;
+  email: string;
+  rol: UserRol;
+  clave: string;
+}
+
+/** PATCH /api/admin/usuarios.php?id= — solo se envía lo que cambia */
+export type UsuarioPatch = Partial<UsuarioCrear & { activo: boolean }>;
 
 // ── Tipos de Autenticación y Sesiones Administrativas ────────────────────────
 // Reflejan exactamente los contratos devueltos por:

@@ -21,7 +21,7 @@ para la etapa Automation 2.0 y no se tocan en este ciclo.
   Correo: **PHPMailer 6.9.3** incluido en `public/api/lib/phpmailer/` (3 archivos de `src/`, sin Composer; ver su `LEEME.md`).
 - **Base de datos:** MySQL `gcalls_db`, utf8mb4_unicode_ci. DDL completo en `schema.sql`;
   cambios posteriores en `migrations/` (idempotentes, sin DROP).
-  Tablas: `usuarios` (sin columna `activo`), `servicios` (slug, contenido_json, activo),
+  Tablas: `usuarios` (H4: `activo` y `sesion_version`), `servicios` (slug, contenido_json, activo),
   `contactos_leads` (+ `responsable_id`, `proxima_accion`, `proxima_accion_fecha` desde H2), `leads_notas`,
   `leads_historial`, `cotizaciones` (H3: `usuario_id` autor, `datos_json` con conceptos y totales, `total`, `fecha_envio`, `fecha_actualizacion`; FK a leads `ON DELETE RESTRICT`), `limites_intentos` (H4: contadores de login y formulario),
   `contenidos` (CMS, una fila por sección).
@@ -83,15 +83,17 @@ src/
   lib/api/admin-contactos.ts   # Cliente del CRM: listarLeads(filtros), obtenerLead(), actualizarLead(), agregarNota(), eliminarLead(), listarUsuarios()
   lib/cotizaciones.ts          # Cotizaciones: réplica del cálculo del servidor (BigInt, centavos), formato COP, estados y filtros, estadoVisible(), condiciones de ejemplo
   lib/api/admin-cotizaciones.ts # Cliente de /api/admin/cotizaciones.php: listarCotizaciones(), obtenerCotizacion(), crearCotizacion(), guardarCotizacion(), cambiarEstadoCotizacion(), duplicarCotizacion(), urlPdfCotizacion()
+  lib/usuarios.ts              # Roles (etiquetas y descripción), reglas de contraseña (= usuarios_error_clave() en PHP), generarClave()
+  lib/api/admin-usuarios.ts    # Cliente de la gestión de usuarios y de cambiarMiClave()
   lib/leads.ts                 # Estados del lead (= LEADS_ESTADOS en PHP), etiquetas, colores, fechas, situacionAccion(), describirCambio()
   lib/api/*.mock.ts            # Mocks DEV (import dinámico)
   contexts/AuthContext.tsx     # Sesión real contra /api/auth/*; usuario y csrfToken en memoria
   components/admin/            # AdminLayout, AdminSidebar, AdminNavbar, AdminNavLinks (menú único: escritorio y móvil), ProtectedRoute, ContenidosTabs, SelectorIcono, CampoImagen,
-                               # PiezasEditor + useEditorContenido (base de los editores nuevos de secciones del CMS)
+                               # PiezasEditor + useEditorContenido (base de los editores nuevos de secciones del CMS), CampoClave (contraseña con botón para verla)
   components/Mantenimiento.tsx # Pantalla de mantenimiento
   pages/                       # Páginas públicas
   pages/ServicioDetalle.tsx    # Plantilla única de /servicios/:slug (inactivo o inexistente → 404)
-  pages/admin/                 # Login, Dashboard, Contactos (leads), ContactoDetalle (ficha), Cotizaciones (listado), CotizacionEditar (nueva, edición, estados), Contenidos, ContenidoInicio, ContenidoEquipo, ContenidoQuienesSomos, ContenidoDecalogo, ContenidoMercados, ContenidoQueGestionamos, ContenidoIdentidad, Servicios, ServicioEditar
+  pages/admin/                 # Login, Dashboard, Contactos (leads), ContactoDetalle (ficha), Cotizaciones (listado), CotizacionEditar (nueva, edición, estados), Contenidos, ContenidoInicio, ContenidoEquipo, ContenidoQuienesSomos, ContenidoDecalogo, ContenidoMercados, ContenidoQueGestionamos, ContenidoIdentidad, Servicios, ServicioEditar, Usuarios (solo admin), MiCuenta
 public/.htaccess               # Reglas del servidor web: fallback SPA, ocultos → 403, sin listado, cabeceras (H4 PR C)
 public/api/
   config/env.php               # Carga .env
@@ -103,6 +105,7 @@ public/api/
   config/servicios.php         # Íconos y temas permitidos, validar_servicio_patch(), servicio_desde_fila()
   config/leads.php             # CRM: estados (y abiertos), filtros, lead_desde_fila(), nota_desde_fila(), historial_desde_fila(), validaciones, leads_hoy()
   config/cotizaciones.php      # Cotizaciones: validación, cálculo en centavos, código COT-AAAA-NNNNN, transiciones, vigencia/vencida, historial, filtros y conteos del listado
+  config/usuarios.php          # Usuarios: roles, validación de datos y de contraseña, usuario_desde_fila()
   config/limites.php           # Límite de intentos: LIMITES_REGLAS, limites_ip_cliente(), limites_segundos_bloqueo(), limites_registrar(), limites_limpiar(), limites_responder_429()
   config/cotizaciones-pdf.php  # PDF con FPDF: clase CotizacionPdf, cotizacion_pdf_empresa() (CMS global + logo de identidad), formato de pesos y fechas
   lib/fpdf/                    # FPDF 1.9 de terceros (fpdf.php, fuentes Helvetica, licencia) + logo-gcalls.jpg (logo por defecto del PDF)
@@ -110,6 +113,7 @@ public/api/
   lib/phpmailer/                # PHPMailer 6.9.3 de terceros (PHPMailer.php, SMTP.php, Exception.php, licencia)
   config/medios.php            # Usos de imagen, validación, regeneración con GD, medio_ruta(), medio_enviar()
   auth/{login,logout,me}.php
+  auth/clave.php               # POST {actual, nueva}: cada usuario cambia su propia contraseña (CSRF, cualquier rol)
   contactos.php                # POST público del formulario: guarda el lead y notifica por correo (best-effort)
   contenidos.php               # GET público ?seccion=
   servicios.php                # GET público: servicios activos
@@ -119,7 +123,7 @@ public/api/
   admin/cotizaciones.php       # GET listado (?estado, ?q, ?pagina) o ?id= (admin, editor, viewer) / POST ?lead= crea borrador o ?duplicar= copia / PUT ?id= edita solo borradores / PATCH ?id= cambia estado; mutaciones con CSRF (admin, editor)
   admin/cotizaciones-pdf.php   # GET ?id= PDF inline (o ?descargar=1 como adjunto) para admin, editor y viewer; errores en JSON
   admin/contactos-notas.php    # POST ?lead= nota con CSRF (admin, editor); autor = usuario de la sesión
-  admin/usuarios.php           # GET id, nombre y rol de los usuarios (para elegir responsable); nunca correo ni hash
+  admin/usuarios.php           # GET id, nombre, rol y activo (para elegir responsable; sin correo) / GET ?gestion=1 con correo, POST crear, PATCH ?id= (solo admin, CSRF); nunca el hash; sin DELETE
   admin/contenidos.php         # GET (admin, editor, viewer) / PUT con CSRF (admin, editor) ?seccion=
   admin/servicios.php          # GET todos / PATCH ?id= parcial con CSRF (activo, titulo, icono, tema, contenido)
   admin/medios.php             # POST multipart (archivo, uso) con CSRF (admin, editor) → nombre de la imagen
@@ -246,6 +250,18 @@ fuera de pantalla) y `tiempo_llenado` (segundos desde que se abrió el formulari
 igual que un envío correcto pero no guarda ni envía correo, y deja una línea `[G-Calls Antispam]` en `error_log`. Ambos
 campos son opcionales (sin ellos solo aplica el límite por IP); un `tiempo_llenado` que no sea número se ignora. Sin captcha.
 
+**Usuarios del panel (H4, PR E):** `/admin/usuarios` (menú y API solo admin) crea personas con uno de los tres roles existentes, edita nombre,
+correo y rol, activa o desactiva y asigna una contraseña nueva; `/admin/mi-cuenta` (todos) cambia la propia pidiendo la actual
+(límite `clave_usuario`: 5 fallos / 15 min → 15 min). No hay roles a medida ni recuperación por correo. **No hay borrado:** se
+desactiva, para conservar autores. Contraseña: 10 caracteres a 72 bytes (límite de bcrypt), mínimo 4 caracteres distintos.
+Nadie cambia su propio rol ni se desactiva (409), y como quien opera es un admin activo siempre queda al menos uno; el PATCH
+bloquea las filas de admins (`FOR UPDATE`) para que tampoco falle con dos cambios simultáneos. **`check_auth()` consulta la BD en
+cada solicitud:** rol, nombre y correo salen de `usuarios`, no de la sesión, así que un cambio de rol o una desactivación surten efecto de
+inmediato. `sesion_version` sube al cambiar la contraseña o desactivar: las sesiones con otra versión mueren (y no reviven al
+reactivar); si la BD falla responde 503/500 **sin** destruir la sesión. Cambiar la contraseña de otro borra su bloqueo de login.
+Una cuenta desactivada recibe el mismo «Credenciales inválidas». Un desactivado no se puede asignar como responsable, pero los contactos
+que ya tenía lo conservan. Cada alta o cambio deja una línea `[G-Calls Usuarios]` en `error_log` (ids, sin datos personales).
+
 **Layout del panel:** `AdminLayout` usa `h-screen` y el `<main relative overflow-y-auto>` es el que hace scroll.
 No volver a `min-h-screen`: la barra de guardado `sticky bottom-0` dejaría de quedar fija y el clic en
 "Guardar" se pierde cuando aparece un error al salir del campo. Las páginas dentro del `<Outlet />` tampoco usan
@@ -301,6 +317,7 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
   **duración máxima 8 h desde el login exigida por el servidor** (`authenticated_at` en la sesión, `GCALLS_ABSOLUTE_TIMEOUT`;
   las sesiones sin esa marca empiezan a contar al primer uso), cookie de 8 h que no se renueva,
   `session_regenerate_id(true)` al iniciar sesión, sesión destruida y cookie expirada al caducar.
+- Cuenta y rol se confirman en la BD en cada solicitud (`check_auth()`); la sesión solo guarda el id y la versión.
 - Roles `admin`, `editor`, `viewer`. Todo endpoint admin llama `require_auth([...])` antes de tocar la BD.
   Ocultar botones en React **no** es autorización.
 - Toda operación mutativa (POST/PUT/PATCH/DELETE admin y logout) exige `X-CSRF-Token` → `validate_csrf_token()`.
@@ -341,10 +358,11 @@ Pruebas HTTP con `curl.exe` (no el alias `curl` de PowerShell) contra `http://lo
 | H1b CMS resto | PR #7 Nuestro Equipo · PR #8 Quiénes Somos + Decálogo · PR #9 Mercados + Qué Gestionamos | ✅ Cerrado (#7–#9 fusionados, 28/11) |
 | H2 CRM de leads | PR #10 (A): migración, listado con filtros y paginación, cambio de estado · PR #11 (B): ficha, responsable, notas, próxima acción y aviso de vencidas · PR #12: sesión de 8 h en el servidor · PR #13 (C): historial visible y borrado solo admin (todos fusionados 28/11) | ✅ Cerrado |
 | H3 Cotizaciones/PDF | PR #14 (A): migración, API y editor de cotizaciones (borrador) en la ficha · PR #15 (B): PDF con FPDF + razón social y NIT en CMS · PR #16 (C): estados, vigencia desde el envío, historial, duplicar, listado y Dashboard (fusionados 10/12) | ✅ Cerrado |
-| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR #19 (C): `.htaccess` (rutas SPA, ocultos, cabeceras; fusionado 11/12) · BD y `.env` de producción montados el 11/12 (ver nota de Producción) · PR #21 (D): HTTPS forzado en `.htaccess` y PR #22: menú móvil, placeholder del login y limpieza del Dashboard (fusionados y verificados en producción el 21/12) · pendientes: datos reales del cliente, contraseñas definitivas y reemplazo del admin temporal, backups periódicos (BD + `storage/medios/`), retiro de mantenimiento, manuales | En curso |
+| H4 Calidad y producción | PR #17 (A): correo SMTP de notificación de leads (PHPMailer vendorizado) · PR #18 (B): límite de intentos en login y antispam del formulario (#17 y #18 fusionados 11/12) · PR #19 (C): `.htaccess` (rutas SPA, ocultos, cabeceras; fusionado 11/12) · BD y `.env` de producción montados el 11/12 (ver nota de Producción) · PR #21 (D): HTTPS forzado en `.htaccess` y PR #22: menú móvil, placeholder del login y limpieza del Dashboard (fusionados y verificados en producción el 21/12) · PR #24: arreglos del sitio público (fusionado 21/12) · PR E: usuarios desde el panel (**correr la migración antes de fusionar**) · pendientes: datos reales del cliente, reemplazo del admin temporal desde el panel, backups periódicos (BD + `storage/medios/`), retiro de mantenimiento, manuales | En curso |
 | H5 Automation 2.0 | n8n, IA, WhatsApp | Fuera de Core 1.0 |
 
 BD local (22/11): estructura igual a `schema.sql` previo a H1a; 1 usuario admin; 6 servicios; 9 leads; 0 cotizaciones.
+Migración H4 PR E (`migrations/2026-12-23_h4_usuarios.sql`): `activo` y `sesion_version` en `usuarios`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **pendiente en local y en producción**. Va **antes** de desplegar el código (sin las columnas nadie puede entrar al panel; el código anterior funciona con ellas).
 Migración H4 PR B (`migrations/2026-12-11_h4_limites_intentos.sql`): tabla `limites_intentos`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 11/12**.
 Migración H3 PR C (`migrations/2026-12-10_h3_cotizaciones_envio.sql`): `fecha_envio` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
 Migración H3 (`migrations/2026-12-10_h3_cotizaciones.sql`): `usuario_id` y `fecha_actualizacion` en `cotizaciones`; probada dos veces seguidas en MariaDB 10.11 y MySQL 8.0; **ejecutada en la BD local el 10/12**.
@@ -354,11 +372,11 @@ Producción (montada el 11/12, PHP 8.3, **MariaDB 10.5.21**, hosting LiteSpeed):
 (cPanel antepone `gcalls_` a los nombres); `.env` en `/home/gcalls/.env` (fuera de `public_html`, permisos 600) con `DB_*` y `SMTP_*`; `storage/medios/` se crea sola
 con la primera imagen subida. Verificado ese día: `/api/contenidos.php?seccion=global` responde 200, login real en `/admin/login`, POST a `/api/contactos.php` guarda el
 lead y el correo llega a `contacto@gcallssas.com` (bandeja de entrada); el lead de prueba se borró y se hizo un respaldo de la BD. Contiene 8 tablas, 6 servicios y **un
-administrador temporal (`admin@gcalls.com`, correo inexistente: sin recuperación) que hay que reemplazar por las cuentas definitivas con `UPDATE`, no con `DELETE`**
+administrador temporal (`admin@gcalls.com`, correo inexistente: sin recuperación) que hay que reemplazar por las cuentas definitivas, sin borrarlo** (desde el PR E: en Usuarios, «Editar» su nombre y correo, y la contraseña en «Mi cuenta»)
 (cotizaciones, notas e historial guardan el autor). El modo mantenimiento sigue activo.
 **El cPanel del cliente no tiene Terminal:** `scripts/create_admin.php` y `scripts/seed_servicios.php` no se pueden correr allá. Se hizo así: la base se instaló por
 phpMyAdmin (Importar) con un archivo generado a partir de `schema.sql` **sin** `CREATE DATABASE`/`USE` ni el procedimiento `gcalls_add_index` (los 10 índices como `CREATE INDEX`
-directos; `schema.sql` exige MySQL ≥ 8.0.29 y el hosting es MariaDB). Ya incluye lo de todas las migraciones, así que **una base nueva no necesita correrlas**, y solo sirve
+directos; `schema.sql` exige MySQL ≥ 8.0.29 y el hosting es MariaDB). Ya incluye lo de todas las migraciones, así que **una base nueva solo necesita las posteriores al 11/12**, y solo sirve
 para una base vacía. Ese archivo, el SQL de siembra de los 6 servicios (`INSERT IGNORE`) y los respaldos están **fuera del repo** (`C:\Proyectos\gcalls-sas\`); el administrador se creó con
 un `INSERT` en `usuarios` con un hash `password_hash` generado en local (en PowerShell con `Read-Host -AsSecureString` y una variable de entorno temporal: leer por STDIN
 generó el hash de una contraseña vacía). Las **migraciones nuevas** sí hay que correrlas a mano en producción, desde phpMyAdmin (pestaña SQL) con la base seleccionada.
@@ -367,7 +385,7 @@ Zona horaria **verificada**: el MySQL del hosting devuelve hora de Colombia (`@@
 Pendientes menores detectados:
 - Datos reales del cliente por cargar desde el panel (razón social, NIT, correo, teléfonos, dirección, horario, redes).
 - Cotizaciones: IVA 19 %, vigencia 30 días y texto de condiciones son ejemplos; ajustar con los valores reales del cliente.
-- Footer: formulario de newsletter sin funcionalidad.
+- Footer: Privacidad, Términos y Cookies apuntan a `#` (falta definir la política de datos con el cliente). El formulario de newsletter se retiró en el PR #24.
 - Inicio: la sección "Nuestros Aliados" (empresas, cifras y testimonios) se retiró por no ser real (PR #4).
   Volverá como sección editable cuando el cliente entregue datos reales y autorización de uso de logos y testimonios.
 - Imágenes subidas que dejan de usarse no se borran (falta limpieza; sin impacto práctico por ahora).
